@@ -180,6 +180,8 @@ npc.interact(entity, target, options?): NpcInteractionResult
 npc.attack(entity, target, secondary?): ActionResult
 npc.jump(entity): ActionResult
 npc.defineRecipe(id, { recipe?, conditions? }): void
+npc.recipe(name): CraftRecipe | null
+npc.recipesFor(outputPrefab): CraftRecipe[]
 npc.registerCondition(name, handler): void
 npc.canCraft(entity, recipe): CraftCheck
 npc.craft(entity, recipe): CraftResult
@@ -535,14 +537,28 @@ Plugins normally use the SDK facades rather than calling `host.api.planning` dir
 ```ts
 new Planner(actor, options?): Planner
 new UtilityAI({ actor, goals, stats?, considerations?, feedback?, snapshot?, store?, random?, debug?, planner? }): UtilityAI
+registerCapability(id, { defaults, describe, tick }): void
+unregisterCapability(id): boolean
+generatePlan({ name, steps }, initialResources, view): GeneratedPlan
+planner.generatePlan({ name, steps }, initialResources, view): GeneratedPlan
+planner.submitPlan(generatedPlan, { snapshot, ...options }): PlanHandle
+utility.generatePlan({ name, steps }, initialResources, view): GeneratedPlan
+utility.submitPlan(generatedPlan, { snapshot, ...options }): PlanHandle
+ctx.runGenerated(generatedPlan, { snapshot, ...options }): PlanHandle
 ctx.run(steps, { timeoutMs?, retry?, inventory?, craft?, log? }): PlanHandle
 ```
 
-`PlanHandle` exposes `planStatus`, `reason`, `stepIndex` and `cancel(reason?)`. `release()` is for
-host lifecycle cleanup; plugins should normally let the owning planner release it. Plans, planner
-selection, cooldowns, utility math, behaviour instances and native action settlement are owned by
-C#; JS supplies goal callbacks, descriptions and custom action handlers. A plan does not run a JS
-timer or polling loop. See [Planning is plugin policy](npc-ai.md#8-planning-is-plugin-policy).
+Each requested step has `name`, a registered `action` id and optional JSON-safe `params`.
+Capability descriptions use numeric `requires`, `consumes` and `provides` maps and optional
+`cost`, `available` and `maxUses`. Inferred providers use their registered default parameters.
+Generation returns `ready`, `blocked` or `limit`, with requested and inferred steps,
+a projected resource snapshot and a reason when blocked. The projection is a prediction from the
+supplied inputs; actions still have to perform and verify their work. `submitPlan` requires a
+`snapshot(view)` callback that reads the actor's current resources for step validation and bounded
+replanning. See
+[Generate a plan from capabilities](npc-ai.md#generate-a-plan-from-capabilities).
+
+`PlanHandle` exposes `planStatus`, `reason`, `stepIndex` and `cancel(reason?)`. Call `release()` when you no longer need the handle (for example after a submitted plan finishes), or let plugin unload clean up; do not rely on implicit release after `submitPlan`. Plans, planner selection, cooldowns, utility math, behaviour instances and native action settlement are owned by C#; JS supplies goal callbacks, descriptions and custom action handlers. A plan does not run a JS timer or polling loop. See [Planning is plugin policy](npc-ai.md#8-planning-is-plugin-policy).
 
 ## `ui`
 

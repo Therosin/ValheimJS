@@ -14,6 +14,7 @@ import {
 import type {
     ActionResult,
     CraftCheck,
+    CraftRecipe,
     CraftResult,
     FoodSlot,
     InventoryItem,
@@ -36,6 +37,7 @@ import type {
 export type {
     ActionResult,
     CraftCheck,
+    CraftRecipe,
     CraftBlock,
     CraftResult,
     FoodSlot,
@@ -198,6 +200,14 @@ export const npc = {
     /** Registers a pure condition predicate used by recipe definitions. */
     registerCondition(name: string, handler: CraftCondition): void {
         addCondition(name, handler);
+    },
+    /** Describe a native recipe independently of an actor's current inventory. */
+    recipe(name: string): CraftRecipe | null {
+        return context().host.api.npc.recipe(name);
+    },
+    /** Discover native recipes for the given output prefab. */
+    recipesFor(prefab: string): CraftRecipe[] {
+        return context().host.api.npc.recipesFor(prefab);
     },
     /** Native recipe requirements plus registered plugin conditions. */
     canCraft(entity: ValheimBaseNPC, recipe: string): CraftCheck {

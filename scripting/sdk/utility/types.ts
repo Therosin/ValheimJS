@@ -80,10 +80,6 @@ export interface UtilityAIOptions {
     random?: () => number;
     /** Maximum absolute stat change per activity settlement. Default 0.02. */
     maxStep?: number;
-    /** Attempts to resolve one missing-requirement set before cooling the activity down. Default 2. */
-    maxPrerequisiteAttempts?: number;
-    /** Cooldown after a prerequisite provider fails or the attempt bound is hit. Default 30 s. */
-    prerequisiteCooldownMs?: number;
     /** Shared selection considerations, evaluated against each goal's description. */
     considerations?: Readonly<Record<string, UtilityConsideration>>;
     /** Shared feedback rules, evaluated after every activity settlement. */

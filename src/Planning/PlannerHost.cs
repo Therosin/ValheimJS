@@ -98,6 +98,8 @@ internal sealed class PlannerHost
     private double _lastTickNow;
     private string? _behaviourId;
     private (string Id, double Until)? _requested;
+    private (string Id, PlanHost Plan)? _pendingPlan;
+    private bool _externalPlan;
 
     internal PlannerHost(
         string plugin,
@@ -150,6 +152,7 @@ internal sealed class PlannerHost
 
         _cooldowns.Clear();
         _requested = null;
+        CancelPendingPlan("goals-replaced");
         SetPlan(null, null);
     }
 
@@ -158,9 +161,14 @@ internal sealed class PlannerHost
         _lastView = view;
         _lastNow = now;
 
+        if (_pendingPlan != null && _active != null && !_active.Urgent)
+        {
+            Finish("preempted", now);
+        }
         if (_active != null && now - _lastReplan >= _options.ReplanMs)
         {
             MaybePreempt(view, now);
+            _lastReplan = now;
         }
 
         if (_active == null)
@@ -168,7 +176,6 @@ internal sealed class PlannerHost
             Select(view, now);
         }
 
-        _lastReplan = now;
         if (_active == null)
         {
             return null;
@@ -180,6 +187,16 @@ internal sealed class PlannerHost
         if (plan != null)
         {
             plan.Tick(view, now);
+        }
+
+        // A generated plan may also be attached from an ordinary selected goal's enter hook.
+        // Such goals need no manual tick just to translate plan completion into goal completion.
+        if (plan != null && plan.IsTerminal &&
+            (_externalPlan || (plan.IsGenerated && !active.HasTick && active.BehaviourTree == null)))
+        {
+            Finish(plan.Status == "success" ? "success" : "failure", now);
+            _lastTickNow = now;
+            return activeId;
         }
 
         if (active.BehaviourTree != null && _behaviourId != null && _behaviours != null)
@@ -228,8 +245,25 @@ internal sealed class PlannerHost
         _requested = (goalId, until);
     }
 
+    internal void SubmitPlan(string id, PlanHost plan)
+    {
+        if (plan.Status != "idle") throw new InvalidOperationException("planning: only a new plan can be submitted.");
+        if (ReferenceEquals(_plan, plan) || (_pendingPlan != null && ReferenceEquals(_pendingPlan.Value.Plan, plan)))
+            throw new InvalidOperationException("planning: plan is already scheduled.");
+        plan.ClaimScheduler(this);
+        CancelPendingPlan("superseded");
+        _pendingPlan = (id, plan);
+    }
+
+    private void CancelPendingPlan(string reason)
+    {
+        _pendingPlan?.Plan.Cancel(reason);
+        _pendingPlan = null;
+    }
+
     internal void SetPlan(string? planId, PlanHost? plan)
     {
+        plan?.ClaimScheduler(this);
         if (_plan != null && !ReferenceEquals(_plan, plan))
         {
             _plan.Cancel("goal-replaced");
@@ -248,6 +282,7 @@ internal sealed class PlannerHost
 
         _cooldowns.Clear();
         _requested = null;
+        CancelPendingPlan("cancelled");
         _lastReplan = 0;
         SetPlan(null, null);
     }
@@ -276,6 +311,16 @@ internal sealed class PlannerHost
     private void MaybePreempt(JsValue view, double now)
     {
         var current = _active!;
+        if (_externalPlan)
+        {
+            var urgent = Collect(view, now, null).Where(candidate => IsUrgent(candidate.Id)).ToList();
+            if (urgent.Count > 0)
+            {
+                Finish("preempted", now);
+                Start(_goals[Best(urgent).Id], view, now);
+            }
+            return;
+        }
         var candidate = Best(view, now, current.Id);
         if (candidate == null)
         {
@@ -301,6 +346,19 @@ internal sealed class PlannerHost
 
     private void Select(JsValue view, double now)
     {
+        if (_pendingPlan is { } pending)
+        {
+            _pendingPlan = null;
+            if (!pending.Plan.IsTerminal)
+            {
+                _active = new GoalMeta { Id = pending.Id };
+                _externalPlan = true;
+                _activeSince = now;
+                _lastReplan = now;
+                SetPlan(pending.Id, pending.Plan);
+                return;
+            }
+        }
         var requested = _requested;
         if (requested != null)
         {
@@ -347,6 +405,7 @@ internal sealed class PlannerHost
 
     private void Start(GoalMeta goal, JsValue view, double now)
     {
+        _externalPlan = false;
         SetPlan(null, null);
         _active = goal;
         _activeSince = now;
@@ -388,6 +447,14 @@ internal sealed class PlannerHost
         }
 
         _active = null;
+        var external = _externalPlan;
+        _externalPlan = false;
+        if (external)
+        {
+            if (_plan != null && !_plan.IsTerminal) _plan.Cancel(reason);
+            SetPlan(null, null);
+            return;
+        }
         if (goal.CooldownMs > 0)
         {
             _cooldowns[goal.Id] = now + goal.CooldownMs;

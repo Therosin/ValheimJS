@@ -422,4 +422,63 @@ internal static class NpcCrafting
             }
         }
     }
+
+    /// <summary>Describes one quality-one recipe without inspecting or mutating an NPC.</summary>
+    internal static Dictionary<string, object?>? Describe(string recipeName)
+    {
+        var recipe = FindRecipe(recipeName);
+        return recipe == null ? null : Describe(recipe);
+    }
+
+    /// <summary>Finds all recipes for an output prefab, including disabled or unsupported recipes.</summary>
+    internal static List<object?> RecipesFor(string prefab)
+    {
+        var result = new List<object?>();
+        var database = ObjectDB.instance;
+        if (database == null || string.IsNullOrWhiteSpace(prefab)) return result;
+        foreach (var recipe in database.m_recipes)
+        {
+            if (recipe == null || recipe.m_item == null ||
+                !string.Equals(PrefabName(recipe.m_item.gameObject), prefab, StringComparison.OrdinalIgnoreCase)) continue;
+            result.Add(Describe(recipe));
+        }
+        return result;
+    }
+
+    private static Dictionary<string, object?> Describe(Recipe recipe)
+    {
+        var ingredients = new List<object?>();
+        foreach (var requirement in recipe.m_resources ?? Array.Empty<Piece.Requirement>())
+        {
+            if (requirement?.m_resItem == null) continue;
+            ingredients.Add(new Dictionary<string, object?>
+            {
+                ["prefab"] = PrefabName(requirement.m_resItem.gameObject),
+                ["amount"] = Mathf.Max(1, requirement.m_amount)
+            });
+        }
+
+        var blockers = new List<object?>();
+        if (!recipe.m_enabled) blockers.Add("recipe-disabled");
+        if (recipe.m_noCraftOnlyUpgrade) blockers.Add("upgrade-only");
+        if (recipe.m_requireOnlyOneIngredient) blockers.Add("unsupported");
+        if (recipe.m_item == null) blockers.Add("invalid-recipe");
+        return new Dictionary<string, object?>
+        {
+            ["name"] = recipe.name,
+            ["output"] = recipe.m_item == null ? null : new Dictionary<string, object?>
+            {
+                ["prefab"] = PrefabName(recipe.m_item.gameObject),
+                ["amount"] = Mathf.Max(1, recipe.m_amount)
+            },
+            ["ingredients"] = ingredients,
+            ["station"] = recipe.m_craftingStation == null ? null : new Dictionary<string, object?>
+            {
+                ["prefab"] = PrefabName(recipe.m_craftingStation.gameObject),
+                ["requiredLevel"] = recipe.m_minStationLevel
+            },
+            ["supported"] = blockers.Count == 0,
+            ["blockedBy"] = blockers
+        };
+    }
 }

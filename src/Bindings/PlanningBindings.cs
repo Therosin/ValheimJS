@@ -25,9 +25,217 @@ internal sealed class PlanningBindings : ScopedBindings<string, PlanHost>
     private readonly Dictionary<string, Dictionary<string, PlannerHost>> _planners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _utilityIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, UtilityHost>> _utilities = new(StringComparer.Ordinal);
+    private sealed class RegisteredCapability
+    {
+        internal JsValue Defaults = JsValue.Undefined;
+        internal JsCallback Describe = null!;
+    }
+    private readonly Dictionary<string, Dictionary<string, RegisteredCapability>> _capabilities = new(StringComparer.Ordinal);
 
     public PlanningBindings(JsBindingContext context) : base(context)
     {
+    }
+
+    [JsBinding("capabilityRegister", Scoped = true, Description = "Registers a plugin-scoped capability with a parameter-sensitive description callback.")]
+    public void CapabilityRegister(string plugin, string id, JsValue defaults, JsCallback describe)
+    {
+        if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("planning: capability id is required.");
+        if (!_capabilities.TryGetValue(plugin, out var capabilities))
+            _capabilities[plugin] = capabilities = new Dictionary<string, RegisteredCapability>(StringComparer.Ordinal);
+        if (capabilities.ContainsKey(id)) throw new InvalidOperationException("planning: capability already registered: " + id);
+        // Validate that defaults can cross the native boundary at registration time.
+        JsPlain.From(defaults);
+        capabilities.Add(id, new RegisteredCapability { Defaults = defaults, Describe = describe });
+    }
+
+    [JsBinding("capabilityUnregister", Scoped = true, Description = "Unregisters one plugin-scoped capability.")]
+    public bool CapabilityUnregister(string plugin, string id) =>
+        _capabilities.TryGetValue(plugin, out var capabilities) && capabilities.Remove(id);
+
+    [JsBinding("generatePlan", Scoped = true, ReturnKind = JsReturnKind.Native,
+        Returns = "{ name: string; status: string; reason: string | null; steps: { name: string; action: string; params: unknown; inferred: boolean; requestIndex: number }[]; projected: Record<string, number>; cost: number; searchLimited: boolean }",
+        Description = "Expands requested registered capabilities against an initial resource snapshot without performing actions.")]
+    public JsValue GeneratePlan(string plugin, string name, JsValue steps, JsValue initial, JsValue view) =>
+        GeneratePlanInternal(plugin, name, steps, initial, view, null);
+
+    private JsValue GeneratePlanInternal(string plugin, string name, JsValue steps, JsValue initial, JsValue view, HashSet<string>? excluded)
+    {
+        if (!steps.IsArray()) throw new ArgumentException("planning: requested steps must be an array.");
+        if (steps.AsArray().Length > 128) throw new ArgumentException("planning: at most 128 requested steps are allowed.");
+        if (!_capabilities.TryGetValue(plugin, out var capabilities)) capabilities = new Dictionary<string, RegisteredCapability>(StringComparer.Ordinal);
+        var providers = new List<CapabilityDefinition>();
+        foreach (var pair in capabilities)
+        {
+            if (excluded != null && excluded.Contains(pair.Key)) continue;
+            var provider = DescribeCapability(pair.Key, pair.Value, pair.Value.Defaults, view);
+            if (provider != null) providers.Add(provider);
+        }
+        var requests = new List<CapabilityRequest>();
+        var array = steps.AsArray();
+        for (var index = 0; index < (int)array.Length; index++)
+        {
+            if (array.Get(index) is not ObjectInstance step || !step.Get("action").IsString())
+                throw new ArgumentException("planning: each requested step needs an action id.");
+            var action = step.Get("action").AsString();
+            if (!capabilities.TryGetValue(action, out var entry)) throw new ArgumentException("planning: unknown capability " + action);
+            var parameters = step.Get("params");
+            if (parameters.IsUndefined()) parameters = entry.Defaults;
+            var description = DescribeCapability(action, entry, parameters, view);
+            if (description == null)
+                return JsPlain.FromPlain(Engine, new Dictionary<string, object?>
+                {
+                    ["name"] = name, ["status"] = "blocked", ["reason"] = "unavailable:" + action,
+                    ["steps"] = new List<object?>(), ["projected"] = ReadAmounts(initial).ToDictionary(pair => pair.Key, pair => (object?)pair.Value),
+                    ["cost"] = 0d, ["searchLimited"] = false
+                });
+            requests.Add(new CapabilityRequest
+            {
+                Name = step.Get("name").IsString() ? step.Get("name").AsString() : action,
+                Capability = description,
+                Parameters = JsPlain.From(parameters)
+            });
+        }
+        var result = CapabilityPlanner.Generate(name, requests, providers, ReadAmounts(initial));
+        var resultSteps = result.Steps.Select(step => (object?)new Dictionary<string, object?>
+        {
+            ["name"] = step.Name, ["action"] = step.Action, ["params"] = step.Parameters,
+            ["inferred"] = step.Inferred, ["requestIndex"] = step.RequestIndex
+        }).ToList();
+        return JsPlain.FromPlain(Engine, new Dictionary<string, object?>
+        {
+            ["name"] = result.Name, ["status"] = result.Status, ["reason"] = result.Reason,
+            ["steps"] = resultSteps, ["projected"] = result.Projected.ToDictionary(pair => pair.Key, pair => (object?)pair.Value),
+            ["cost"] = result.Cost, ["searchLimited"] = result.SearchLimited
+        });
+    }
+
+    private CapabilityDefinition? DescribeCapability(string id, RegisteredCapability entry, JsValue parameters, JsValue view)
+    {
+        if (entry.Describe.Invoke(parameters, view) is not ObjectInstance description)
+            throw new ArgumentException("planning: capability description must be an object: " + id);
+        var available = description.Get("available");
+        if (available.IsBoolean() && !available.AsBoolean()) return null;
+        var cost = description.Get("cost");
+        if (!cost.IsUndefined() && !cost.IsNull() && !cost.IsNumber()) throw new ArgumentException("planning: capability cost must be numeric.");
+        var uses = description.Get("maxUses");
+        if (!uses.IsUndefined() && !uses.IsNull() && (!uses.IsNumber() || !double.IsFinite(uses.AsNumber()) || uses.AsNumber() < 0 || uses.AsNumber() != Math.Floor(uses.AsNumber()) || uses.AsNumber() > int.MaxValue))
+            throw new ArgumentException("planning: maxUses must be a nonnegative integer.");
+        return new CapabilityDefinition
+        {
+            Id = id, Parameters = JsPlain.From(parameters),
+            Requires = ReadAmounts(description.Get("requires")), Consumes = ReadAmounts(description.Get("consumes")),
+            Provides = ReadAmounts(description.Get("provides")), Cost = cost.IsNumber() ? cost.AsNumber() : 1,
+            MaxUses = uses.IsNumber() ? (int)uses.AsNumber() : null
+        };
+    }
+
+    private static Dictionary<string, double> ReadAmounts(JsValue value)
+    {
+        var result = new Dictionary<string, double>(StringComparer.Ordinal);
+        if (value.IsUndefined() || value.IsNull()) return result;
+        if (value is not ObjectInstance obj || value.IsArray()) throw new ArgumentException("planning: quantities must be an object.");
+        foreach (var key in obj.GetOwnPropertyKeys(Jint.Runtime.Types.String))
+        {
+            var amount = obj.Get(key.ToString());
+            if (!amount.IsNumber()) throw new ArgumentException("planning: quantity must be numeric: " + key);
+            result[key.ToString()] = amount.AsNumber();
+        }
+        return result;
+    }
+
+    [JsBinding("planConfigureGenerated", Scoped = true, Description = "Enables bounded generated-plan revalidation and recovery with an authoritative resource snapshot callback.")]
+    public void PlanConfigureGenerated(string plugin, string planId, JsValue request, JsValue generatedSteps, JsCallback snapshot)
+    {
+        var plan = Require(plugin, planId, "planning: plan");
+        if (plan.Status != "idle") throw new InvalidOperationException("planning: generated plan must be configured before execution.");
+        if (request is not ObjectInstance input || !input.Get("steps").IsArray() || !generatedSteps.IsArray())
+            throw new ArgumentException("planning: generated request and steps are required.");
+        var controller = new GeneratedController(this, plugin, plan, input, generatedSteps, snapshot);
+        plan.BeforeStep = controller.BeforeStep;
+        plan.CompletedStep = controller.CompletedStep;
+        plan.RecoverFailure = controller.RecoverFailure;
+    }
+
+    private sealed class GeneratedController
+    {
+        private readonly PlanningBindings _binding;
+        private readonly string _plugin;
+        private readonly PlanHost _plan;
+        private readonly ObjectInstance _request;
+        private readonly JsCallback _snapshot;
+        private readonly HashSet<string> _excluded = new(StringComparer.Ordinal);
+        private JsValue _steps;
+        private int _completed;
+        private int _attempts;
+
+        internal GeneratedController(PlanningBindings binding, string plugin, PlanHost plan, ObjectInstance request, JsValue steps, JsCallback snapshot)
+        { _binding = binding; _plugin = plugin; _plan = plan; _request = request; _steps = steps; _snapshot = snapshot; }
+
+        internal void CompletedStep(int index)
+        {
+            if (GetStep(index) is not ObjectInstance step) return;
+            var inferred = step.Get("inferred");
+            var requestIndex = step.Get("requestIndex");
+            if (inferred.IsBoolean() && !inferred.AsBoolean() && requestIndex.IsNumber())
+                _completed = Math.Max(_completed, (int)requestIndex.AsNumber() + 1);
+        }
+
+        internal bool BeforeStep(int index, JsValue view, double now)
+        {
+            if (GetStep(index) is not ObjectInstance step) return true;
+            var action = step.Get("action");
+            if (!action.IsString() || !_binding._capabilities.TryGetValue(_plugin, out var capabilities) ||
+                !capabilities.TryGetValue(action.AsString(), out var registered))
+                return Replan(view, now);
+            var description = _binding.DescribeCapability(action.AsString(), registered, step.Get("params"), view);
+            if (description == null) return Replan(view, now);
+            var actual = ReadAmounts(_snapshot.Invoke(view));
+            foreach (var id in description.Requires.Keys.Union(description.Consumes.Keys))
+            {
+                description.Requires.TryGetValue(id, out var required);
+                description.Consumes.TryGetValue(id, out var consumed);
+                actual.TryGetValue(id, out var available);
+                if (available + 1e-9 < required + consumed) return Replan(view, now);
+            }
+            return true;
+        }
+
+        internal bool RecoverFailure(int index, string reason, JsValue view, double now)
+        {
+            if (GetStep(index) is ObjectInstance step && step.Get("inferred").IsBoolean() && step.Get("inferred").AsBoolean() && step.Get("action").IsString())
+                _excluded.Add(step.Get("action").AsString());
+            return Replan(view, now);
+        }
+
+        private ObjectInstance? GetStep(int index) => _steps.IsArray() && index >= 0 && index < (int)_steps.AsArray().Length
+            ? _steps.AsArray().Get(index) as ObjectInstance : null;
+
+        private bool Replan(JsValue view, double now)
+        {
+            if (++_attempts > 3) return false;
+            var source = _request.Get("steps").AsArray();
+            var remaining = new List<JsValue?>();
+            for (var i = _completed; i < (int)source.Length; i++) remaining.Add(source.Get(i));
+            var name = _request.Get("name").IsString() ? _request.Get("name").AsString() : "plan";
+            var generated = _binding.GeneratePlanInternal(_plugin, name, JsPayload.Array(_binding.Engine, remaining), _snapshot.Invoke(view), view, _excluded);
+            if (generated is not ObjectInstance result || !result.Get("status").IsString() || result.Get("status").AsString() != "ready" || !result.Get("steps").IsArray()) return false;
+            var steps = result.Get("steps").AsArray();
+            var metadata = new List<JsValue?>();
+            var executable = new List<JsValue?>();
+            for (var i = 0; i < (int)steps.Length; i++)
+            {
+                if (steps.Get(i) is not ObjectInstance step) return false;
+                var index = step.Get("requestIndex");
+                var action = step.Get("action");
+                var parameters = step.Get("params");
+                metadata.Add(JsPayload.Object(_binding.Engine).Set("name", step.Get("name")).Set("action", action).Set("params", parameters)
+                    .Set("inferred", step.Get("inferred")).Set("requestIndex", index.AsNumber() + _completed).Build());
+                executable.Add(JsPayload.Object(_binding.Engine).Set("action", action).Set("config", parameters).Build());
+            }
+            _steps = JsPayload.Array(_binding.Engine, metadata);
+            _plan.ReplaceSteps(JsPayload.Array(_binding.Engine, executable), now);
+            return true;
+        }
     }
 
     [JsBinding("planCreate", Scoped = true,
@@ -170,6 +378,10 @@ internal sealed class PlanningBindings : ScopedBindings<string, PlanHost>
         planner.SetPlan(planId, plan);
     }
 
+    [JsBinding("plannerSubmitPlan", Scoped = true, Description = "Schedules a new plan through the goal scheduler.")]
+    public void PlannerSubmitPlan(string plugin, string id, string planId) =>
+        RequirePlanner(plugin, id).SubmitPlan(planId, Require(plugin, planId, "planning: plan"));
+
     [JsBinding("utilityCreate", Scoped = true,
         Description = "Creates a host-owned utility policy over the same goal scheduler.")]
     public string UtilityCreate(string plugin, JsValue actor, JsValue options, JsCallback dispatch)
@@ -264,6 +476,10 @@ internal sealed class PlanningBindings : ScopedBindings<string, PlanHost>
 
         utility.SetPlan(planId, Require(plugin, planId, "planning: plan"));
     }
+
+    [JsBinding("utilitySubmitPlan", Scoped = true, Description = "Schedules a new plan through the utility goal scheduler.")]
+    public void UtilitySubmitPlan(string plugin, string id, string planId) =>
+        RequireUtility(plugin, id).Planner.SubmitPlan(planId, Require(plugin, planId, "planning: plan"));
 
     [JsBinding("utilityCurrent", Scoped = true, Returns = "string | null",
         Description = "The active utility goal id, or null.")]
@@ -491,6 +707,7 @@ internal sealed class PlanningBindings : ScopedBindings<string, PlanHost>
         }
 
         base.Release(plugin);
+        _capabilities.Remove(plugin);
         _planIds.Remove(plugin);
         _plannerIds.Remove(plugin);
         _utilityIds.Remove(plugin);

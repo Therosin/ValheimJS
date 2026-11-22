@@ -11,7 +11,11 @@ import {
     type Vec3Like
 } from "./actions";
 import { context } from "./runtime";
+import { createGoalContext, nearestSense } from "./goal-context";
 import type { CraftResult, NpcAffordances, NpcInteractOptions, NpcInteractionResult, NpcSensed, NpcView } from "./api/types";
+import { capabilityApi, generatePlan, type CapabilityResources, type GeneratedPlan, type PlanRequest } from "./capabilities";
+export { registerCapability, unregisterCapability, generatePlan } from "./capabilities";
+export type { Capability, CapabilityDescription, CapabilityResources, GeneratedPlan, GeneratedStep, PlanRequest, RequestedCapability } from "./capabilities";
 
 export { ActionRegistry, actions, position, registerAction } from "./actions";
 export type {
@@ -53,6 +57,7 @@ export interface GoalContext {
     affordances(id: string): NpcAffordances;
     /** Starts a step plan, replacing any previous plan owned by this goal. */
     run(steps: Step[], options?: PlanOptions): Plan;
+    runGenerated(plan: GeneratedPlan, options: GeneratedPlanOptions): Plan;
     cancelPlan(reason?: string): void;
     /** Most recent perception entry with this id, when still in the store. */
     sense(id: string): NpcSensed | null;
@@ -72,8 +77,6 @@ export interface GoalDescriptionContext {
 export interface GoalDescription {
     readonly base?: number;
     readonly factors?: Readonly<Record<string, number>>;
-    readonly requires?: readonly string[];
-    readonly provides?: readonly string[];
     /** Expected effects the activity claims to deliver. The runtime still has to apply them. */
     readonly satisfies?: Readonly<Record<string, number>>;
 }
@@ -196,6 +199,24 @@ export class Planner {
         return context().host.api.planning.plannerCurrentElapsedMs(this.id);
     }
 
+    generatePlan(request: PlanRequest, initial: CapabilityResources, view: NpcView): GeneratedPlan {
+        return generatePlan(request, initial, view);
+    }
+
+    submitPlan(plan: GeneratedPlan, options: GeneratedPlanOptions): PlanHandle {
+        if (plan.status !== "ready") throw new Error(`cannot execute plan: ${plan.reason ?? plan.status}`);
+        const steps: Step[] = plan.steps.map(step => ({ action: step.action, config: step.params }));
+        const id = context().host.api.planning.planCreate(this.actor, steps, options, stepDispatch(this.actor, options) as unknown as (...values: unknown[]) => unknown);
+        try {
+            capabilityApi().planConfigureGenerated(id, plan.request, plan.steps, options.snapshot);
+            capabilityApi().plannerSubmitPlan(this.id, id);
+        } catch (error) {
+            context().host.api.planning.planRelease(id);
+            throw error;
+        }
+        return new PlanHandle(id);
+    }
+
     setGoals(goals: Goal[]): void {
         const metadata = goals.map(goal => {
             const behaviour = (goal as Goal & { behaviour?: unknown }).behaviour;
@@ -314,74 +335,24 @@ export class Planner {
         return typeof id === "string" ? this.goalsById.get(id) : undefined;
     }
 
-    private goalContext(goal: Goal, args: unknown[], exitReason?: GoalExitReason): GoalContext {
-        const view = args[1] as NpcView;
-        const now = args[2] as number;
-        const planStatus = (args[4] as PlanStatus | null | undefined) ?? null;
-        const planReason = (args[5] as string | null | undefined) ?? null;
-        const planner = this;
-        return {
-            view,
-            actor: this.actor,
-            now,
-            goal: goal.id,
-            planStatus,
-            planReason,
-            log: message => this.log?.(`[${goal.id}] ${message}`),
-            moveTo: (x, y, z, run = false) => this.actor.moveTo(x, y, z, run),
-            wait: seconds => this.actor.wait(seconds),
-            face: id => this.actor.face(id),
-            pick: id => this.actor.pick(id),
-            interact: (id, options = {}) => {
-                if (this.actor.interact === undefined) {
-                    return { ok: false, reason: "unsupported", verb: options.verb ?? "", count: 0 };
-                }
-
-                return this.actor.interact(id, options);
-            },
-            affordances: id => {
-                if (this.actor.affordances === undefined) {
-                    return {
-                        id,
-                        kind: "",
-                        name: "",
-                        hoverName: null,
-                        hoverText: null,
-                        supported: false,
-                        playerOnly: false,
-                        reason: "unsupported",
-                        verbs: [],
-                        gives: [],
-                        requires: [],
-                        toolTier: 0,
-                        distance: 0,
-                        inRange: false
-                    };
-                }
-
-                return this.actor.affordances(id);
-            },
-            run: (steps, options = {}) => {
-                const planId = context().host.api.planning.planCreate(
-                    this.actor,
-                    steps,
-                    options,
-                    stepDispatch(this.actor, options) as unknown as (...values: unknown[]) => unknown
-                );
-                context().host.api.planning.plannerSetPlan(this.id, planId);
-                const handle = new PlanHandle(planId);
-                this.activePlan = handle;
-                return handle;
-            },
-            cancelPlan: reason => {
-                if (this.activePlan !== null) {
-                    this.activePlan.cancel(reason);
-                    this.activePlan = null;
-                }
-                context().host.api.planning.plannerSetPlan(this.id, null);
-            },
-            sense: id => nearestSense(view, id)
-        };
+    private goalContext(goal: Goal, args: unknown[], _exitReason?: GoalExitReason): GoalContext {
+        return createGoalContext(goal, args, this.actor, this.log, (steps, options = {}) => {
+            const planId = context().host.api.planning.planCreate(
+                this.actor, steps, options, stepDispatch(this.actor, options) as unknown as (...values: unknown[]) => unknown
+            );
+            context().host.api.planning.plannerSetPlan(this.id, planId);
+            return this.activePlan = new PlanHandle(planId);
+        }, (plan, options) => {
+            if (plan.status !== "ready") throw new Error(`cannot execute plan: ${plan.reason ?? plan.status}`);
+            const steps: Step[] = plan.steps.map(step => ({ action: step.action, config: step.params }));
+            const id = context().host.api.planning.planCreate(this.actor, steps, options, stepDispatch(this.actor, options) as unknown as (...values: unknown[]) => unknown);
+            try { capabilityApi().planConfigureGenerated(id, plan.request, plan.steps, options.snapshot); context().host.api.planning.plannerSetPlan(this.id, id); }
+            catch (error) { context().host.api.planning.planRelease(id); throw error; }
+            return this.activePlan = new PlanHandle(id);
+        }, reason => {
+            if (this.activePlan !== null) { this.activePlan.cancel(reason); this.activePlan = null; }
+            context().host.api.planning.plannerSetPlan(this.id, null);
+        });
     }
 }
 
@@ -400,6 +371,11 @@ export interface PlanOptions {
     /** Crafting used by `craft` steps; pass `recipe => npc.craft(this, recipe)`. */
     craft?: (recipe: string) => CraftResult;
     log?: (message: string) => void;
+}
+
+/** Live resource snapshot used to validate and replan generated steps. */
+export interface GeneratedPlanOptions extends PlanOptions {
+    snapshot(view: NpcView): CapabilityResources;
 }
 
 export interface InteractStep extends NpcInteractOptions {
@@ -515,22 +491,6 @@ function resolveAction(step: Step): { handler: ActionHandler<unknown>; config: u
 
     if ("action" in step && actions.has(step.action)) {
         return { handler: actions.get(step.action)!, config: step.config };
-    }
-
-    return null;
-}
-
-function nearestSense(view: NpcView, id: string): NpcSensed | null {
-    for (const entry of view.nearby) {
-        if (entry.id === id) return entry;
-    }
-
-    for (const entry of view.objects) {
-        if (entry.id === id) return entry;
-    }
-
-    for (const entry of view.remembered) {
-        if (entry.id === id) return entry;
     }
 
     return null;

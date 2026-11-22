@@ -375,6 +375,12 @@ const check = npc.canCraft(this, "club");
 const result = npc.craft(this, "club");   // { ok: true, count: 1 }
 ```
 
+`npc.recipe(name)` describes a native recipe, and `npc.recipesFor(outputPrefab)` finds recipes
+that produce a given prefab. Each `CraftRecipe` contains the native recipe `name`, output prefab and
+amount, ingredient prefabs and amounts, optional station prefab and level, `supported`, and static
+`blockedBy` reasons. This is recipe metadata rather than a test of one NPC's present situation;
+use `npc.canCraft` for the actor's current inventory, station and plugin conditions.
+
 `missing` is the planner's shopping list: ingredient shortfalls and the station requirement.
 `blockedBy` is the diagnosis. Conditions can contribute to both. The planner sources, walks to a
 station, leaves the water or abandons; the crafting system never chooses for it.
@@ -528,6 +534,95 @@ so YAML does not need `moveIssued`/`waitIssued` state.
 
 ## 8. Planning is plugin policy
 
+### Generate a plan from capabilities
+
+Register capabilities once during plugin setup. A capability pairs a description of what one
+execution needs and produces with the action handler that carries it out. A planner can insert
+registered capabilities before the steps a caller requests. Both scripted plugins and a model
+can submit the same JSON-safe request; the model does not execute arbitrary code.
+
+```ts
+import {
+    Planner, registerCapability, type ActionContext, type ActionOutcome, type NpcView
+} from "@valheimjs/sdk";
+
+// Supplied by your plugin: these handlers must perform their work and report an outcome.
+declare function collectWood(ctx: ActionContext): ActionOutcome;
+declare function makeProduct(ctx: ActionContext): ActionOutcome;
+// Return fresh counts for this actor from its actual inventory and known conditions.
+declare function resources(view: NpcView): Record<string, number>;
+
+registerCapability("collect-wood", {
+    defaults: {},
+    describe: () => ({ provides: { Wood: 1 }, cost: 1 }),
+    tick: ctx => collectWood(ctx)
+});
+registerCapability("make-product", {
+    defaults: {},
+    describe: () => ({ requires: { Tool: 1 }, consumes: { Wood: 2 }, provides: { Product: 1 } }),
+    tick: ctx => makeProduct(ctx)
+});
+
+// Inside an NPC, with its current view and actual inventory snapshot:
+const planner = new Planner(this);
+const generated = planner.generatePlan({
+    name: "Make a product",
+    steps: [{ name: "Make the product", action: "make-product" }]
+}, resources(view), view);
+
+if (generated.status === "ready") {
+    const execution = planner.submitPlan(generated, { snapshot: resources });
+    // Continue to call planner.tick(view) from onTick. Inspect execution.planStatus,
+    // execution.reason and execution.stepIndex, and release it when no longer needed.
+} else {
+    // generated.reason describes the blocker or search limit.
+}
+```
+
+This is an illustrative capability pair: your handlers must actually obtain the declared output
+and make the product. `requires` describes what must still be available after the action;
+`consumes` describes what the action uses up; `provides` describes the output. Use nonnegative
+quantities and stable keys consistently. If an item appears in both `requires` and `consumes`, the
+amounts are added: the required amount must remain after consumption. A description's optional
+`cost` lets the planner compare providers; `available: false` excludes a capability for the current
+view. Use `maxUses` to limit how many times a finite provider can appear in one generated plan;
+without it, a provider may be repeated. `defaults` are JSON-safe parameters for an inferred
+provider; requested steps may supply their own `params` to the description and executor. An
+inferred provider uses its registered defaults, so describe and execute those defaults consistently.
+
+The caller supplies the initial resource snapshot and the current NPC view. Generation does not
+mutate the world. `steps` preserves the requested steps and marks inserted ones with `inferred`;
+each step also has a `requestIndex`. `projected` and `cost` describe the result implied by the
+declarations, not guaranteed inventory changes. Search is bounded and can return `blocked` or
+`limit`; `searchLimited` indicates that a search hit its bound, including when a usable plan was
+found but may not be the least expensive. World state can change during execution, so capability
+handlers must check actual availability and report failure when they cannot deliver their declared
+effects. The required `snapshot(view)` option on `submitPlan` returns current resource counts. The
+host uses it to recheck availability and requirements before each step. When the state has changed
+or an inferred provider fails, it can regenerate the unfinished portion of the request, excluding
+failed inferred providers; recovery is bounded to three replanning attempts. A plan that cannot be
+recovered ends in failure, and `PlanHandle.reason` reports the execution failure.
+
+`UtilityAI` exposes the same `generatePlan` and `submitPlan` methods. A submitted plan runs in its
+owning scheduler; ordinary activity selection and urgent interruption remain scheduler decisions.
+Capabilities are scoped to the plugin; `unregisterCapability(id)` removes a registration. Utility
+goals don't automatically generate plans: a plugin must generate one explicitly. Inside a goal's
+`enter(ctx)` callback, `ctx.runGenerated(generated, { snapshot: resources })` attaches a ready
+generated plan to that goal. A blocked or limited result must be handled before calling it. When
+the goal has no `tick` callback or behaviour tree, it settles when the generated plan finishes;
+goals with their own tick or tree retain control of their lifecycle.
+
+The repository's `life-demo` includes a small end-to-end example. Set `planWood` to a positive
+whole number in `ValheimJS/config/life-demo/config.ini` before the plugin starts to request that
+amount of wood (maximum 100; default 0 leaves the demo off). Each villager submits the plan once
+when its utility scheduler is idle. If generation is blocked, it logs the reason and retries after
+30 seconds when the scheduler is idle.
+The example
+can pick up visible wood and stone, find a supported stone axe recipe, craft the axe and gather
+wood; it checks the NPC's actual inventory during execution. Its availability depends on the
+nearby world, equipment and native crafting rules. Inspect `wood-capabilities.ts` for the
+registered descriptions and handlers and the server log for the generated steps or a blocker.
+
 `Planner` is a thin JS facade over the native planner. The C# `PlannerHost` owns goal metadata,
 selection, cooldowns, hysteresis, active-plan state, preemption and callback ordering. The plugin
 owns goal definitions, callbacks and interpretation; there is no JS selection loop.
@@ -641,8 +736,7 @@ const gatherWood: Goal = {
                 distance: tree ? Math.hypot(tree.pos.x - view.x, tree.pos.z - view.z) / 30 : 0,
                 effort: 0.5,
                 outdoors: 1
-            },
-            provides: ["wood"]
+            }
         };
     },
     enter(ctx) {
@@ -668,8 +762,8 @@ discarded candidate evaluation can never become the committed expectation. Descr
 does not accomplish it: the runtime or activity still has to apply it. Feedback rules receive
 both `expected` and `observed`, so they can compare what was promised with what was delivered.
 
-Selection considerations are shared across activities. `cook` is another ordinary goal; its
-`describe` can return `requires: ["wood"]`.
+Selection considerations are shared across activities. `cook` is another ordinary goal whose
+description contributes facts to the same considerations.
 
 ```ts
 const inventory = npc.inventory(this);
@@ -794,13 +888,9 @@ The NPC inventory UI is native, not a plugin panel. A humanoid NPC’s `Containe
 inventory access (`npc.inventory`, `npc.container`) remains the script-facing surface. Do not build
 a parallel inventory panel.
 
-When `describe` reports a missing requirement and another known goal `provides` it, UtilityAI
-selects that provider first and resumes the original objective afterwards. Repeated attempts are
-bounded by `maxPrerequisiteAttempts` (default `2`) and cooled down by `prerequisiteCooldownMs`
-(default 30 s). This uses the same goal catalogue and execution; there is no second planner.
-
-`utility.available(view)` is the central "what can this NPC do now" query: eligibility, cooldown,
-threshold and the activity's current prerequisites are already applied. For tree-backed activities,
+`utility.available(view)` lists goals that pass eligibility, cooldown and the score threshold.
+Use the quantitative capability descriptions with `generatePlan` to expand a requested sequence
+with prerequisites. For tree-backed activities,
 attach a `behaviour` block to the goal instead of forwarding `ai.tick` yourself:
 
 ```ts

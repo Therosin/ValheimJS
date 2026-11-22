@@ -15,8 +15,6 @@ namespace ValheimJS.Planning;
 internal sealed class UtilityOptionsData
 {
     internal double MaxStep { get; private set; } = 0.02;
-    internal int MaxPrerequisiteAttempts { get; private set; } = 2;
-    internal double PrerequisiteCooldownMs { get; private set; } = 30_000;
     internal List<string> Considerations { get; } = new();
     internal List<string> FeedbackRules { get; } = new();
     internal Dictionary<string, double> Stats { get; } = new(StringComparer.Ordinal);
@@ -36,8 +34,6 @@ internal sealed class UtilityOptionsData
         }
 
         options.MaxStep = PlanOptionsData.ReadNumber(obj, "maxStep") ?? 0.02;
-        options.MaxPrerequisiteAttempts = (int)(PlanOptionsData.ReadNumber(obj, "maxPrerequisiteAttempts") ?? 2);
-        options.PrerequisiteCooldownMs = PlanOptionsData.ReadNumber(obj, "prerequisiteCooldownMs") ?? 30_000;
         options.Planner = PlannerOptionsData.Parse(obj.Get("planner"));
 
         if (obj.Get("considerations") is ObjectInstance considerations)
@@ -88,7 +84,6 @@ internal sealed class UtilityHost
     private readonly JsCallback _dispatch;
     private readonly UtilityOptionsData _options;
     private readonly PlannerHost _planner;
-    private readonly PrerequisiteResolver _prerequisites;
     private readonly Dictionary<string, UtilityDescription?> _descriptions = new(StringComparer.Ordinal);
     private readonly List<RecordedEvent> _events = new();
     private Dictionary<string, double> _stats;
@@ -121,10 +116,6 @@ internal sealed class UtilityHost
         }
 
         _stats = UtilityMath.Normalize(initial);
-        _prerequisites = new PrerequisiteResolver(
-            _options.MaxPrerequisiteAttempts,
-            _options.PrerequisiteCooldownMs,
-            message => Dispatch("debug", message));
         _planner = new PlannerHost(
             plugin,
             id,
@@ -148,7 +139,6 @@ internal sealed class UtilityHost
     {
         _planner.SetGoals(goals);
         _descriptions.Clear();
-        _prerequisites.Reset();
         ClearActive();
     }
 
@@ -163,17 +153,7 @@ internal sealed class UtilityHost
     {
         _lastView = view;
         _lastNow = now;
-        var candidates = _planner.Candidates(view, now);
-        var result = new List<GoalCandidate>();
-        foreach (var candidate in _prerequisites.Filter(candidates, now))
-        {
-            if (UtilityMath.Requirements(DescriptionFor(candidate.Id, view, now)).Count == 0)
-            {
-                result.Add(candidate);
-            }
-        }
-
-        return result;
+        return _planner.Candidates(view, now);
     }
 
     internal Dictionary<string, double> Stats() =>
@@ -218,14 +198,12 @@ internal sealed class UtilityHost
 
     internal void Request(string goalId, double until)
     {
-        _prerequisites.Reset();
         _planner.Request(goalId, until);
     }
 
     internal void Reset()
     {
         _planner.Reset();
-        _prerequisites.Reset();
         _descriptions.Clear();
         _lastView = JsValue.Undefined;
         _lastOutcome = JsValue.Null;
@@ -270,24 +248,17 @@ internal sealed class UtilityHost
 
     private string? SelectGoal(IReadOnlyList<GoalCandidate> candidates, JsValue view, double now)
     {
-        var chosen = _prerequisites.Select(
-            candidates,
-            now,
-            id => DescriptionFor(id, view, now),
-            pool => UtilityMath.PickCandidate(pool, Stat("Predictability"), Random()));
-        if (chosen == null)
-        {
-            return null;
-        }
+        if (candidates.Count == 0) return null;
+        var chosen = UtilityMath.PickCandidate(candidates, Stat("Predictability"), Random());
 
         var summary = string.Join(
             " ",
             candidates.OrderByDescending(candidate => candidate.Score)
                 .Take(6)
                 .Select(candidate => $"{candidate.Id}={candidate.Score:0.0}"));
-        Dispatch("debug", $"[select] {chosen.Value.Id}{(summary.Length > 0 ? " | " + summary : string.Empty)}");
+        Dispatch("debug", $"[select] {chosen.Id}{(summary.Length > 0 ? " | " + summary : string.Empty)}");
 
-        return chosen.Value.Id;
+        return chosen.Id;
     }
 
     private UtilityDescription? DescriptionFor(
@@ -344,7 +315,6 @@ internal sealed class UtilityHost
                 $"hp={(observed.TryGetValue("healthDelta", out var health) ? health : 0):0.0} " +
                 $"food={(observed.TryGetValue("foodDelta", out var food) ? food : 0):0.0} events={_events.Count}");
 
-            _prerequisites.Settled(goal.Id, reason, now);
 
             var adjustments = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var rule in _options.FeedbackRules)

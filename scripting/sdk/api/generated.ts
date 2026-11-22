@@ -3,7 +3,7 @@
 // Do not edit by hand; run `task declarations:check` to verify drift.
 // </auto-generated>
 
-import type { Account, ActionResult, AiTickResult, ChatCommandDefinition, CraftCheck, CraftResult, GameSnapshot, InventoryItem, KeyState, NpcAction, NpcAffordances, NpcEquipment, NpcInteractionResult, NpcSensed, NpcStats, NpcView, PeerInfo, PlanTickResult, SyncEntity, WorldCharacter, WorldContainer } from "./types";
+import type { Account, ActionResult, AiTickResult, ChatCommandDefinition, CraftCheck, CraftRecipe, CraftResult, GameSnapshot, InventoryItem, KeyState, NpcAction, NpcAffordances, NpcEquipment, NpcInteractionResult, NpcSensed, NpcStats, NpcView, PeerInfo, PlanTickResult, SyncEntity, WorldCharacter, WorldContainer } from "./types";
 
 /**
  * A ZDO-backed scripted NPC.
@@ -603,6 +603,14 @@ export interface NpcApi {
      */
     pick(entity: unknown, target: string): ActionResult;
     /**
+     * Describes a quality-one native recipe, independently of the NPC's current inventory.
+     */
+    recipe(recipe: string): CraftRecipe | null;
+    /**
+     * Finds native recipes producing an item prefab, including unsupported recipes.
+     */
+    recipesFor(prefab: string): CraftRecipe[];
+    /**
      * Registers an NPC kind and its plugin subclass constructor.
      */
     register(kind: string, prefab: string, tickMs: number, constructor: (...args: unknown[]) => unknown, options: unknown): void;
@@ -804,9 +812,25 @@ export interface PlanningApi {
      */
     behaviourLoad(relativePath: string, options: unknown): string;
     /**
+     * Registers a plugin-scoped capability with a parameter-sensitive description callback.
+     */
+    capabilityRegister(id: string, defaults: unknown, describe: (...args: unknown[]) => unknown): void;
+    /**
+     * Unregisters one plugin-scoped capability.
+     */
+    capabilityUnregister(id: string): boolean;
+    /**
+     * Expands requested registered capabilities against an initial resource snapshot without performing actions.
+     */
+    generatePlan(name: string, steps: unknown, initial: unknown, view: unknown): { name: string; status: string; reason: string | null; steps: { name: string; action: string; params: unknown; inferred: boolean; requestIndex: number }[]; projected: Record<string, number>; cost: number; searchLimited: boolean };
+    /**
      * Cancels a running plan; terminal plans are unchanged.
      */
     planCancel(id: string, reason: string | null): void;
+    /**
+     * Enables bounded generated-plan revalidation and recovery with an authoritative resource snapshot callback.
+     */
+    planConfigureGenerated(planId: string, request: unknown, generatedSteps: unknown, snapshot: (...args: unknown[]) => unknown): void;
     /**
      * Creates a native plan. Steps are advanced by planTick; dispatch handles non-native steps.
      */
@@ -868,6 +892,10 @@ export interface PlanningApi {
      */
     plannerSetPlan(id: string, planId: string | null): void;
     /**
+     * Schedules a new plan through the goal scheduler.
+     */
+    plannerSubmitPlan(id: string, planId: string): void;
+    /**
      * Selects, preempts and ticks the active goal. Returns the active goal id or null.
      */
     plannerTick(id: string, view: unknown, now: number): string | null;
@@ -923,6 +951,10 @@ export interface PlanningApi {
      * Normalized utility stats.
      */
     utilityStats(id: string): Record<string, number>;
+    /**
+     * Schedules a new plan through the utility goal scheduler.
+     */
+    utilitySubmitPlan(id: string, planId: string): void;
     /**
      * Selects, preempts and ticks the active utility goal.
      */

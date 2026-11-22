@@ -15,6 +15,7 @@ internal static class PlanningProbe
 
     internal static int Run()
     {
+        PlanValidationProbe.Run();
         var root = Path.Combine(Path.GetTempPath(), "valheimjs-planning-" + Guid.NewGuid().ToString("N"));
         var directory = Path.Combine(root, "plugins", "probe");
         Directory.CreateDirectory(directory);
@@ -149,6 +150,14 @@ internal static class PlanningProbe
                 var planned = Text(host, "plannerPlan");
                 Assert(planned == "work:work:work", "planner plan: " + planned);
 
+                var generated = Text(host, "capabilityGeneration");
+                Assert(generated == "ready:2:wood:make:1:0", "capability generation: " + generated + " errors=" + string.Join(" | ", log.Errors));
+                var scheduled = Text(host, "plannerSubmitted");
+                Assert(scheduled == "work:cancelled:preempted:alarm", "scheduled urgent preemption: " + scheduled);
+                Assert(Text(host, "plannerOwnership") == "rejected", "a plan was attached to two schedulers");
+                var recovery = Text(host, "plannerRecovery");
+                Assert(recovery == "success:1:wood,wood2,make", "generated recovery: " + recovery + " errors=" + string.Join(" | ", log.Errors));
+
                 var plannerScoped = host.DispatchTo("probe", "plannerScope", "{}") ?? "null";
                 var plannerPayload = JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(plannerScoped) });
                 Assert(host.DispatchTo("other", "readPlanner", plannerPayload) == "true",
@@ -184,10 +193,6 @@ internal static class PlanningProbe
 
                 var utilityPlan = Text(host, "utilityPlan");
                 Assert(utilityPlan == "work:work:success", "utility plan: " + utilityPlan);
-
-                var prereq = Text(host, "utilityPrereq");
-                Assert(prereq == "gather-wood:gather-wood:cook:gather-wood,cook",
-                    "utility prerequisite: " + prereq);
 
                 var scoped = host.DispatchTo("probe", "scope", "{}") ?? "null";
                 var scopedPayload = JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(scoped) });
@@ -427,6 +432,54 @@ internal static class PlanningProbe
             }
 
             globalThis.__vjs_plugin = { __vjsPlugin: "object", value: {
+                capabilityGeneration: function () {
+                    api.capabilityRegister("wood", {}, function () { return { provides: { wood: 1 } }; });
+                    api.capabilityRegister("make", { amount: 1 }, function (p) { return { consumes: { wood: p.amount }, provides: { tool: 1 } }; });
+                    var generated = api.generatePlan("make", [{ name: "make", action: "make", params: { amount: 1 } }], {}, view());
+                    return generated.status + ":" + generated.steps.length + ":" + generated.steps[0].action + ":" + generated.steps[1].action + ":" + generated.projected.tool + ":" + generated.projected.wood;
+                },
+                plannerOwnership: function () {
+                    var first = makePlanner([], {}), second = makePlanner([], {});
+                    var plan = create([{ until: function () { return false; } }]);
+                    api.plannerSubmitPlan(first, plan);
+                    try { api.plannerSubmitPlan(second, plan); return "accepted"; }
+                    catch (_) { return "rejected"; }
+                },
+                plannerSubmitted: function () {
+                    var alarm = false;
+                    var planner = makePlanner([
+                        { id: "work", score: function () { return 1; }, tick: function () { return "running"; } },
+                        { id: "alarm", urgent: true, eligible: function () { return alarm; }, score: function () { return 10; }, tick: function () { return "running"; } }
+                    ], { replanMs: 5 });
+                    var first = api.plannerTick(planner, view(), 0);
+                    var plan = create([{ until: function () { return false; } }]);
+                    api.plannerSubmitPlan(planner, plan);
+                    api.plannerTick(planner, view(), 1);
+                    alarm = true;
+                    api.plannerTick(planner, view(), 3);
+                    api.plannerTick(planner, view(), 4);
+                    var final = api.plannerTick(planner, view(), 7);
+                    return first + ":" + api.planStatus(plan) + ":" + api.planReason(plan) + ":" + final;
+                },
+                plannerRecovery: function () {
+                    api.capabilityRegister("wood2", {}, function () { return { provides: { wood: 1 }, cost: 2 }; });
+                    var request = { name: "tool", steps: [{ name: "make", action: "make", params: { amount: 1 } }] };
+                    var generated = api.generatePlan(request.name, request.steps, { wood: 1 }, view());
+                    var actual = { wood: 0, tool: 0 }, trace = [];
+                    var steps = generated.steps.map(function (step) { return { action: step.action, config: step.params }; });
+                    var id = api.planCreate({}, steps, {}, function (_kind, step) {
+                        trace.push(step.action);
+                        if (step.action === "wood") return { status: "failure", reason: "gone" };
+                        if (step.action === "wood2") actual.wood++;
+                        if (step.action === "make") { actual.wood--; actual.tool++; }
+                        return "success";
+                    });
+                    api.planConfigureGenerated(id, request, generated.steps, function () { return actual; });
+                    var planner = makePlanner([], {});
+                    api.plannerSubmitPlan(planner, id);
+                    for (var i = 0; i < 10 && api.planStatus(id) !== "success" && api.planStatus(id) !== "failure"; i++) api.plannerTick(planner, view(), i);
+                    return api.planStatus(id) + ":" + actual.tool + ":" + trace.join(",");
+                },
                 native: function () {
                     return create([
                         { moveTo: { x: 1, y: 0, z: 2 }, run: true },
@@ -731,22 +784,6 @@ internal static class PlanningProbe
                     var second = api.utilityTick(u.id, view(), 1);
                     var outcome = api.utilityLastOutcome(u.id);
                     return first + ":" + second + ":" + (outcome ? outcome.planStatus : "none");
-                },
-                utilityPrereq: function () {
-                    var wood = false;
-                    var selected = [];
-                    var u = makeUtility([
-                        { id: "cook", describe: function () { return { base: 10, requires: wood ? [] : ["wood"] }; },
-                            enter: function () { selected.push("cook"); }, tick: function () { return "success"; } },
-                        { id: "gather-wood", describe: function () { return { base: 1, provides: ["wood"] }; },
-                            enter: function () { selected.push("gather-wood"); },
-                            tick: function () { wood = true; return "success"; } }
-                    ], { stats: { Predictability: 1 } });
-                    var available = api.utilityAvailable(u.id, view(), 0)
-                        .map(function (candidate) { return candidate.goal; }).join(",");
-                    var first = api.utilityTick(u.id, view(), 0);
-                    var second = api.utilityTick(u.id, view(), 1);
-                    return available + ":" + first + ":" + second + ":" + selected.join(",");
                 },
                 scope: function () {
                     return create([{ until: function () { return false; } }]);

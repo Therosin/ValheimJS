@@ -13,12 +13,14 @@ import {
     type NpcSensed,
     type NpcStats,
     type NpcView,
+    type PlanHandle,
     type UtilityAI,
     type UtilityStatsStore
 } from "../../../sdk/index";
 import type { Inventory } from "../../../sdk/api/generated";
 import { compileBehaviours } from "../lib/behaviours";
 import { VillagerRuntime } from "../lib/villager";
+import { registerWoodCapabilities, woodPlanInventory } from "../lib/wood-capabilities";
 import { canTrySpawn, spawnFailed, spawnSucceeded } from "../lib/spawn-retry";
 import {
     createVillagerAI,
@@ -102,7 +104,7 @@ function migrateVillagers(
     return { moved, failed };
 }
 
-function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean) {
+function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean, plannedWood: number) {
     const Base = npcBase();
     return class Villager extends Base {
         private readonly debugEnabled = debug;
@@ -113,6 +115,9 @@ function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean) {
         private membership: BoardMembership | null = null;
         private boardLinks: Array<() => void> = [];
         private memberId: string | null = null;
+        private plannedWoodSubmitted = false;
+        private woodPlan: PlanHandle | null = null;
+        private nextWoodPlanAttempt = 0;
 
         getStats(): NpcStats {
             const stats = npc.stats(this);
@@ -162,6 +167,8 @@ function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean) {
 
         onDespawn() {
             this.utility?.dispose();
+            this.woodPlan?.release();
+            this.woodPlan = null;
             this.utility = null;
             this.runtime?.dispose();
             this.runtime = null;
@@ -183,7 +190,28 @@ function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean) {
             if (!runtime || !utility) return;
 
             runtime.tick(view);
+            if (plannedWood > 0 && !this.plannedWoodSubmitted && utility.current === null && Date.now() >= this.nextWoodPlanAttempt) {
+                const plan = utility.generatePlan({
+                    name: "Gather wood",
+                    steps: [{ name: `Gather ${plannedWood} wood`, action: "gather_wood", params: { amount: plannedWood } }]
+                }, woodPlanInventory(this), view);
+                if (plan.status === "ready") {
+                    this.plannedWoodSubmitted = true;
+                    log(`[${this.name}] generated wood plan: ${plan.steps.map(step => step.action).join(" -> ")}`);
+                    this.woodPlan = utility.submitPlan(plan, { timeoutMs: 180_000, snapshot: () => woodPlanInventory(this) });
+                } else {
+                    this.nextWoodPlanAttempt = Date.now() + 30_000;
+                    log(`[${this.name}] wood plan blocked: ${plan.reason ?? plan.status}`);
+                }
+            }
             utility.tick(view);
+            if (this.woodPlan && ["success", "failure", "cancelled"].includes(this.woodPlan.planStatus)) {
+                const status = this.woodPlan.planStatus;
+                log(`[${this.name}] wood plan ${status}: ${this.woodPlan.reason ?? "-"}`);
+                this.woodPlan.release();
+                this.woodPlan = null;
+                if (status !== "success") { this.plannedWoodSubmitted = false; this.nextWoodPlanAttempt = Date.now() + 30_000; }
+            }
             if (runtime.isDirty && Date.now() - this.lastSave >= 5000) {
                 npc.setMemory(this, runtime.snapshotMemory());
                 runtime.clearDirty();
@@ -299,7 +327,10 @@ export default definePlugin({
         }
 
         const debug = ctx.host.config("debug") === "true";
-        npc.register(makeVillager(compileBehaviours(), debug), {
+        const planWoodValue = Number(ctx.host.config("planWood") ?? 0);
+        const planWood = Number.isFinite(planWoodValue) ? Math.max(0, Math.min(100, Math.floor(planWoodValue))) : 0;
+        registerWoodCapabilities();
+        npc.register(makeVillager(compileBehaviours(), debug, planWood), {
             kind: "villager",
             body: "human",
             tickMs: 500,

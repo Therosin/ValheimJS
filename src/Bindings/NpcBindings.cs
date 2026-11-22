@@ -603,6 +603,14 @@ internal sealed class NpcBindings : JsBindings
         ResourceIntents.Release(handle, owner);
     }
 
+    [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "CraftRecipe | null",
+        Description = "Describes a quality-one native recipe, independently of the NPC's current inventory.")]
+    public JsValue Recipe(string plugin, string recipe) => JsPayload.FromPlain(Engine, NpcCrafting.Describe(recipe));
+
+    [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "CraftRecipe[]",
+        Description = "Finds native recipes producing an item prefab, including unsupported recipes.")]
+    public JsValue RecipesFor(string plugin, string prefab) => JsPayload.FromPlain(Engine, NpcCrafting.RecipesFor(prefab));
+
     [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "CraftCheck",
         Description = "Native recipe requirements for one recipe (no plugin conditions).")]
     public JsValue CraftCheck(string plugin, JsValue entity, string recipe)

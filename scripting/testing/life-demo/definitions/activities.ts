@@ -8,8 +8,6 @@ interface ActivityDescription {
     readonly base?: number;
     readonly factors?: Readonly<Record<string, number>>;
     readonly satisfies?: Readonly<Record<string, number>>;
-    readonly requires?: readonly string[];
-    readonly provides?: readonly string[];
 }
 
 interface ActivityOptions {
@@ -342,8 +340,7 @@ function harvestGoal(context: VillagerContext): Goal {
                 factors: {
                     effort: 0.6,
                     distance: target ? Math.min(1, target.distance / 14) : 1
-                },
-                provides: target?.kind === "tree" ? ["wood"] : ["stone"]
+                }
             };
         },
         enter: ctx => {
@@ -606,15 +603,9 @@ function withdrawGoal(context: VillagerContext): Goal {
         score: () => 0,
         eligible: view => needsStoredFood(context, view) || needsFireWood(context, view),
         describe: ({ view }) => {
-            const entries = storageEntries(view);
-            const provides: string[] = [];
-            if (stored(entries, "food") !== null) provides.push("food");
-            if (storedPrefab(entries, "Wood") !== null) provides.push("wood");
-            if (storedPrefab(entries, "Stone") !== null) provides.push("stone");
             return {
                 base: 900,
-                factors: {},
-                provides
+                factors: {}
             };
         },
         enter: ctx => {
@@ -802,7 +793,6 @@ function huntGoal(context: VillagerContext): Goal {
                     distance: prey ? Math.min(1, prey.distance / 22) : 1,
                     effort: 0.5
                 },
-                provides: ["food"],
                 satisfies: { food: prey?.prefab?.startsWith("Boar") ? 1.5 : 1 }
             };
         },
@@ -1129,8 +1119,7 @@ function collectGoal(context: VillagerContext): Goal {
                 base: target !== null ? 850 : 60,
                 factors: {
                     distance: target ? Math.min(1, target.distance / 12) : 1
-                },
-                provides: ["wood"]
+                }
             };
         },
         enter: ctx => {

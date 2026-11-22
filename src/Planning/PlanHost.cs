@@ -28,7 +28,7 @@ internal sealed class PlanHost
 
     private readonly string _plugin;
     private readonly string _id;
-    private readonly JsValue _steps;
+    private JsValue _steps;
     private readonly PlanOptionsData _options;
     private readonly JsCallback _dispatch;
     private readonly IDictionary<string, object?> _nativeState;
@@ -49,6 +49,13 @@ internal sealed class PlanHost
     private double _followZ;
     private double _retryAt;
     private double? _pausedAt;
+    private int _validatedStep = -1;
+    private int _stepsVersion;
+    private object? _schedulerOwner;
+    private JsValue _currentView = JsValue.Undefined;
+    internal Func<int, JsValue, double, bool>? BeforeStep;
+    internal Func<int, string, JsValue, double, bool>? RecoverFailure;
+    internal Action<int>? CompletedStep;
 
     internal PlanHost(
         string plugin,
@@ -79,8 +86,19 @@ internal sealed class PlanHost
     internal bool IsTerminal =>
         _status is "success" or "failure" or "cancelled";
 
+    /// <summary>Generated plans carry revalidation callbacks installed by the planning binding.</summary>
+    internal bool IsGenerated => BeforeStep != null;
+
+    internal void ClaimScheduler(object owner)
+    {
+        if (_schedulerOwner != null && !ReferenceEquals(_schedulerOwner, owner))
+            throw new InvalidOperationException("planning: plan belongs to another scheduler.");
+        _schedulerOwner = owner;
+    }
+
     internal string Tick(JsValue view, double now)
     {
+        _currentView = view;
         if (_status == "idle")
         {
             _status = "running";
@@ -101,6 +119,23 @@ internal sealed class PlanHost
         if (now < _retryAt)
         {
             return _status;
+        }
+
+        if (_validatedStep != _index && BeforeStep != null)
+        {
+            try
+            {
+                var version = _stepsVersion;
+                if (!BeforeStep(_index, view, now)) return Fail("plan-blocked", now);
+                if (version != _stepsVersion) return _status;
+                _validatedStep = _index;
+            }
+            catch (Exception exception)
+            {
+                _status = "failure";
+                _reason = "plan-validation: " + exception.Message;
+                return _status;
+            }
         }
 
         var steps = _steps.IsArray() ? _steps.AsArray() : null;
@@ -293,6 +328,14 @@ internal sealed class PlanHost
 
     private string Advance(double now)
     {
+        try { CompletedStep?.Invoke(_index); }
+        catch (Exception exception)
+        {
+            _status = "failure";
+            _reason = "plan-completion: " + exception.Message;
+            _nativeState.Clear();
+            return _status;
+        }
         _index++;
         _stepStartedAt = now;
         _attempt = 0;
@@ -310,6 +353,25 @@ internal sealed class PlanHost
         }
 
         return _status;
+    }
+
+    internal void ReplaceSteps(JsValue steps, double now)
+    {
+        if (!steps.IsArray()) throw new ArgumentException("replacement steps must be an array");
+        _steps = steps;
+        _stepsVersion++;
+        _index = 0;
+        _validatedStep = -1;
+        _attempt = 0;
+        _approachAttempts = 0;
+        _approachRetry = false;
+        _interactRetries = 0;
+        _followStillAt = null;
+        _retryAt = 0;
+        _stepStartedAt = now;
+        _pausedAt = null;
+        _local = new Dictionary<string, object?>(StringComparer.Ordinal);
+        _nativeState.Clear();
     }
 
     private string? TickApproach(
@@ -612,6 +674,7 @@ internal sealed class PlanHost
         if (retry is { } policy && _attempt < policy.Attempts)
         {
             _attempt++;
+            _validatedStep = -1;
             _approachAttempts = 0;
             _approachRetry = false;
             _interactRetries = 0;
@@ -624,6 +687,11 @@ internal sealed class PlanHost
             return _status;
         }
 
+        if (RecoverFailure != null)
+        {
+            try { if (RecoverFailure(_index, reason, _currentView, now)) return _status; }
+            catch (Exception exception) { reason = "plan-recovery: " + exception.Message; }
+        }
         _status = "failure";
         _reason = reason;
         _pausedAt = null;

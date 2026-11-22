@@ -408,6 +408,17 @@ export interface NpcInteractionResult {
     count: number;
 }
 
+/** Static, quality-one recipe metadata. Item names are prefab identities, not localized names. */
+export interface CraftRecipe {
+    name: string;
+    output: { prefab: string; amount: number } | null;
+    ingredients: { prefab: string; amount: number }[];
+    station: { prefab: string; requiredLevel: number } | null;
+    /** Whether native NPC crafting supports this recipe, independent of an actor's current state. */
+    supported: boolean;
+    blockedBy: string[];
+}
+
 /** One reason a recipe cannot be crafted right now. */
 export interface CraftBlock {
     code: string;
