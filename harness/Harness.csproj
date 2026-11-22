@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\src\Scripting\**\*.cs" LinkBase="Shared\Scripting" />
     <Compile Include="..\src\Utils\Json.cs" LinkBase="Shared\Utils" />
+    <Compile Include="..\src\Utils\LegacyRpcJson.cs" LinkBase="Shared\Utils" />
     <Compile Include="..\src\Utils\CompilerSupport.cs" LinkBase="Shared\Utils" />
     <Compile Include="..\src\Utils\ConditionObserver.cs" LinkBase="Shared\Utils" />
     <Compile Include="..\src\Utils\Yaml.cs" LinkBase="Shared\Utils" />
@@ -38,7 +39,12 @@
     <Compile Include="..\src\Networking\IRpcTransport.cs" LinkBase="Shared\Networking" />
     <Compile Include="..\src\Networking\NetworkJson.cs" LinkBase="Shared\Networking" />
     <Compile Include="..\src\Bindings\NetBindings.cs" LinkBase="Shared\Bindings" />
+    <Compile Include="..\src\Bindings\WebBindings.cs" LinkBase="Shared\Bindings" />
+    <Compile Include="..\src\Bindings\LlmBindings.cs" LinkBase="Shared\Bindings" />
+    <Compile Include="..\src\LLM\**\*.cs" LinkBase="Shared\LLM" />
+    <Compile Include="..\src\Core\WebClient.cs" LinkBase="Shared\Core" />
     <Compile Include="..\src\Bindings\AssetBindings.cs" LinkBase="Shared\Bindings" />
+    <Compile Include="..\src\Bindings\DatabaseBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\Bindings\SyncBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\Bindings\SignalBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\Bindings\AiBindings.cs" LinkBase="Shared\Bindings" />
@@ -55,6 +61,7 @@
 
   <ItemGroup>
     <PackageReference Include="Jint" Version="4.17.0" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="System.Reflection.MetadataLoadContext" Version="8.0.0" />
   </ItemGroup>
 

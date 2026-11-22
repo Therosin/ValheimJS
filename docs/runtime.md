@@ -37,6 +37,7 @@ client branch; session authority is checked live. See [Process branches](guides/
 | Native values, cadence, scoped registries and JS classes | `Scripting/Binding/` (`JsPayload`, `Ticker`, `ScopedBindings`, `JsCallback`), `Scripting/Types/` (`JsTypeRegistry`) | `ReturnKind.Native`, `[JsType]` classes, all bindings |
 | Atomic per-document persistence | `Storage/DocumentDatabase.cs` | Plugin document store and host service stores |
 | Read-only shipped plugin files and templates | `Bindings/AssetBindings.cs` | `assets` binding and `importText`/`importYaml`/`importToml` |
+| Allowlisted outbound HTTP, limits and plugin request cleanup | `Core/WebClient.cs`, `Bindings/WebBindings.cs` | `web` SDK facade |
 
 Bindings adapt values and callbacks. The SDK shapes calls and types; it does not own subsystem
 registries. Native services do not depend on JS binding classes. Game-specific hooks, transport
@@ -88,10 +89,13 @@ cache only after a successful file replacement. The string-storage convenience f
 object of base64-encoded keys and values; it round-trips arbitrary text and is replaced atomically,
 but it is not a document database or a transaction boundary.
 
-The current document filename escaping can collide: `a/b` and `a_002fb` map to the same key. This
-is a confirmed backend limitation, retained here because changing persisted key encoding requires
-a separate data-format decision. Prefer already-safe stable ids such as account GUIDs and simple
-collection names. Host account/publisher keys use GUIDs/hashes and do not need that escaping.
+The legacy document filename encoding can collide: `a/b` and `a_002fb` map to the same key.
+Plugin database operations now reject names and ids outside 1–80 lowercase ASCII letters, digits
+and hyphens, including Windows device names. This prevents new ambiguous plugin keys; it does not
+recover overwritten data or migrate existing unsupported keys. Existing legacy files are left in
+place and need a deliberate migration before they can be addressed through the restricted API.
+Case-conflicting legacy filenames and collection folders are rejected rather than overwritten.
+Host account/publisher stores use their existing internal keys and format.
 
 Isolation is host-enforced, not SDK-enforced. Scoped bindings receive the calling plugin's name
 through a per-plugin closure, and their services owner-check every removal (`net.off`, `sync.off`,

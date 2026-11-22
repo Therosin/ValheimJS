@@ -330,6 +330,8 @@ function moveAction(
     if (state.moveIssued === true) {
         const current = view.action;
         if (current?.kind === "moveTo") {
+            if (typeof state.moveSequence === "number" && state.moveSequence !== current.seq) return "failure";
+            state.moveSequence = current.seq;
             if (current.status === "arrived") return "success";
             if (current.status === "failed" || current.status === "cancelled") {
                 host.debug?.(`move-to ${current.status} reason=${current.reason ?? "-"}`);
@@ -337,7 +339,8 @@ function moveAction(
             }
             return "running";
         }
-        return "running";
+        host.debug?.(`move-to replaced action=${current?.kind ?? "none"}`);
+        return "failure";
     }
 
     const destination = state.destination as NpcPos | undefined;
@@ -358,6 +361,7 @@ function moveAction(
             `run=${state.run === true}`
     );
     state.moveIssued = true;
+    delete state.moveSequence;
     return "running";
 }
 
@@ -371,6 +375,8 @@ function waitAction(
     if (state.waitIssued === true) {
         const current = view.action;
         if (current?.kind === "wait") {
+            if (typeof state.waitSequence === "number" && state.waitSequence !== current.seq) return "failure";
+            state.waitSequence = current.seq;
             if (current.status === "arrived") return "success";
             if (current.status === "failed" || current.status === "cancelled") {
                 host.debug?.(`wait ${current.status} reason=${current.reason ?? "-"}`);
@@ -379,7 +385,7 @@ function waitAction(
             return "running";
         }
         host.debug?.(`wait not active action=${current?.kind ?? "none"} status=${current?.status ?? "none"}`);
-        return "running";
+        return "failure";
     }
 
     const seconds = numberOr(ctx.args.seconds, numberOr(state.waitSeconds, 2));
@@ -390,6 +396,7 @@ function waitAction(
     );
     if (!result.ok) return "failure";
     state.waitIssued = true;
+    delete state.waitSequence;
     return "running";
 }
 

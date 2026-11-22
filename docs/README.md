@@ -17,6 +17,8 @@ the runtime, start with [runtime ownership](runtime.md) and the repository [READ
 | Administer users, roles and permissions | [Management](guides/management.md) |
 | Store per-user state and share account links | [Accounts](guides/accounts.md) and [recipes](guides/recipes.md) |
 | Send events or explicit sync frames | [Networking](networking.md) |
+| Call a community HTTP API | [Web requests](guides/web.md) |
+| Call an OpenAI-compatible language model | [Language model clients](guides/llm.md) |
 | Use native typed RPC directly | [C# RPC bus](rpc-bus.md) |
 | Bind client keys | [Keyboard bindings](keyboard.md) |
 | Check exact JS signatures | [API reference](guides/api-reference.md) and [generated declarations](../scripting/sdk/api/generated.ts) |

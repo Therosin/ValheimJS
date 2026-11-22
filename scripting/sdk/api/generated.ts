@@ -357,6 +357,66 @@ export interface SignalsApi {
 }
 
 /**
+ * Reusable, allowlisted HTTP request handles.
+ */
+export interface WebApi {
+    /**
+     * Cancels one operation on this handle.
+     */
+    cancel(handle: number, requestId: number): boolean;
+    /**
+     * Closes a handle and cancels its operations.
+     */
+    close(handle: number): void;
+    /**
+     * Creates a local reusable request handle; does not access the network.
+     */
+    create(baseUrl: string, defaultsJson: string): number;
+    /**
+     * Removes a listener from a handle.
+     */
+    off(handle: number, listener: number): void;
+    /**
+     * Registers a headers, data, complete or error listener on a handle.
+     */
+    on(handle: number, eventName: string, callback: (...args: unknown[]) => unknown): number;
+    /**
+     * Starts an operation and returns its id; completion callback runs on the host thread.
+     */
+    send(handle: number, method: string, path: string, body: string, hasBody: boolean, optionsJson: string, callback: (...args: unknown[]) => unknown): number;
+}
+
+/**
+ * OpenAI-compatible text clients over the host web service.
+ */
+export interface LlmApi {
+    /**
+     * Cancels one completion.
+     */
+    cancel(client: number, operation: number): boolean;
+    /**
+     * Starts a completion; callback(error, resultJson) runs on the host thread.
+     */
+    chat(client: number, requestJson: string, done: (...args: unknown[]) => unknown): number;
+    /**
+     * Closes a client and cancels its operations.
+     */
+    close(client: number): void;
+    /**
+     * Creates a local LLM client using caller-supplied endpoint, model and headers.
+     */
+    create(settingsJson: string): number;
+    /**
+     * Removes an operation listener.
+     */
+    off(client: number, operation: number, listener: number): void;
+    /**
+     * Subscribes to text, complete or error events for an operation.
+     */
+    on(client: number, operation: number, eventName: string, callback: (...args: unknown[]) => unknown): number;
+}
+
+/**
  * Live world objects: counts, spawning and per-object data.
  */
 export interface WorldApi {
@@ -1018,6 +1078,8 @@ export interface Api {
     assets: AssetsApi;
     db: DbApi;
     signals: SignalsApi;
+    web: WebApi;
+    llm: LlmApi;
     world: WorldApi;
     players: PlayersApi;
     npc: NpcApi;

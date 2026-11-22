@@ -32,6 +32,10 @@ if (args.Contains("--probe-blackboard")) return BlackboardProbe.Run();
 if (args.Contains("--probe-npc")) return NpcProbe.Run();
 if (args.Contains("--probe-resources")) return ResourceProbe.Run();
 if (args.Contains("--probe-assets")) return AssetProbe.Run();
+if (args.Contains("--probe-web")) return WebProbe.Run();
+if (args.Contains("--probe-llm")) return LlmProbe.Run();
+if (args.Contains("--probe-json")) return JsonProbe.Run();
+if (args.Length == 3 && args[0] == "--probe-ollama") return LlmProbe.Live(args[1], args[2]);
 
 // Headless smoke test for the JS host: loads bundles from a directory, pumps timers,
 // dispatches hooks, reloads. No Unity, no BepInEx — same code the plugin runs.

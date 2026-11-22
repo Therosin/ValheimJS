@@ -148,7 +148,22 @@ tasks:
       - task: probe:blackboard
       - task: probe:npc
       - task: probe:assets
+      - task: probe:web
+      - task: probe:llm
+      - task: probe:json
       - task: harness
+
+  probe:web:
+    desc: Verify HTTP allowlist and request behavior
+    cmd: dotnet run --project harness/Harness.csproj -c Release -- --probe-web
+
+  probe:llm:
+    desc: Verify OpenAI-compatible client against a local mock
+    cmd: dotnet run --project harness/Harness.csproj -c Release -- --probe-llm
+
+  probe:json:
+    desc: Verify persisted and RPC JSON compatibility
+    cmd: dotnet run --project harness/Harness.csproj -c Release -- --probe-json
 
   probe:management:
     desc: Verify native management commands, authorization and role/permission/user edits

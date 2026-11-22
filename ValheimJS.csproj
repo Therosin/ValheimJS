@@ -51,6 +51,8 @@
     <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
     <PackageReference Include="Jint" Version="4.17.0" GeneratePathProperty="true" />
     <PackageReference Include="Acornima" Version="1.7.0" GeneratePathProperty="true" />
+    <!-- Compile against the shared JsonDotNET plugin; BepInEx loads its runtime assembly. -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- Game-feature reference groups; override with MSBuild properties if needed. -->

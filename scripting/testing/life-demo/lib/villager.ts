@@ -127,9 +127,9 @@ export class VillagerRuntime implements VillagerActionHost {
         this.sheltered = typeof this.memory.shelter === "string";
         this.homesick = clamp01(numberOr(this.memory.homesick, 0));
         this.needs = {
-            energy: clamp01(numberOr(options.needs?.energy, numberOr(this.memory.energy, 0.75))),
-            social: clamp01(numberOr(options.needs?.social, numberOr(this.memory.social, 0.4))),
-            curiosity: clamp01(numberOr(options.needs?.curiosity, numberOr(this.memory.curiosity, 0.55)))
+            energy: clamp01(numberOr(this.memory.energy, numberOr(options.needs?.energy, 0.75))),
+            social: clamp01(numberOr(this.memory.social, numberOr(options.needs?.social, 0.4))),
+            curiosity: clamp01(numberOr(this.memory.curiosity, numberOr(options.needs?.curiosity, 0.55)))
         };
         this.visited = new Set(
             Array.isArray(this.memory.visited)
@@ -400,6 +400,7 @@ export class VillagerRuntime implements VillagerActionHost {
         );
         this.needs.social = clamp01(this.needs.social + (playerNearby ? 0.012 : 0.004) * elapsed);
         this.needs.curiosity = clamp01(this.needs.curiosity + 0.005 * elapsed);
+        this.dirty = true;
     }
 
     private publishNeeds(): void {

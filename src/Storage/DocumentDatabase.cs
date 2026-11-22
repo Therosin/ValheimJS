@@ -37,6 +37,22 @@ internal sealed class DocumentDatabase
     private string CollectionDir(string plugin, string collection) =>
         Path.Combine(_dataRoot, Sanitize(plugin), "db", Sanitize(collection));
 
+    // A legacy collection with different casing aliases this path on case-insensitive disks.
+    // Refuse it instead of letting two logical collections modify the same files.
+    private void CheckCollectionCase(string plugin, string collection)
+    {
+        var root = Path.Combine(_dataRoot, Sanitize(plugin), "db");
+        if (!Directory.Exists(root)) return;
+        var name = Sanitize(collection);
+        foreach (var path in Directory.EnumerateDirectories(root))
+        {
+            var existing = Path.GetFileName(path);
+            if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(existing, name, StringComparison.Ordinal))
+                throw new IOException($"Collection '{collection}' conflicts with existing collection '{existing}'.");
+        }
+    }
+
     private string DocPath(string plugin, string collection, string id) =>
         Path.Combine(CollectionDir(plugin, collection), Sanitize(id) + ".json");
 
@@ -75,6 +91,7 @@ internal sealed class DocumentDatabase
 
     private Cache Load(string plugin, string collection)
     {
+        CheckCollectionCase(plugin, collection);
         var key = plugin + "\u0000" + collection;
         if (Collections.TryGetValue(key, out var existing))
         {
@@ -161,6 +178,9 @@ internal sealed class DocumentDatabase
         lock (Gate)
         {
             var cache = Load(plugin, collection);
+            if (cache.Documents.Keys.Any(existing => string.Equals(existing, key, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(existing, key, StringComparison.Ordinal)))
+                throw new IOException($"Document '{id}' conflicts with an existing document whose filename differs only by case.");
             var existed = cache.Documents.ContainsKey(key);
             Write(plugin, collection, key, json);
             cache.Documents[key] = json;
@@ -257,44 +277,5 @@ internal sealed class DocumentDatabase
         }
     }
 
-    internal static string Quote(string value)
-    {
-        var builder = new StringBuilder(value.Length + 2);
-        builder.Append('"');
-        foreach (var character in value)
-        {
-            switch (character)
-            {
-                case '"':
-                    builder.Append("\\\"");
-                    break;
-                case '\\':
-                    builder.Append("\\\\");
-                    break;
-                case '\n':
-                    builder.Append("\\n");
-                    break;
-                case '\r':
-                    builder.Append("\\r");
-                    break;
-                case '\t':
-                    builder.Append("\\t");
-                    break;
-                default:
-                    if (character < ' ')
-                    {
-                        builder.Append("\\u").Append(((int)character).ToString("x4"));
-                    }
-                    else
-                    {
-                        builder.Append(character);
-                    }
-
-                    break;
-            }
-        }
-
-        builder.Append('"');
-        return builder.ToString();
-    }
+    internal static string Quote(string value) => Newtonsoft.Json.JsonConvert.ToString(value);
 }

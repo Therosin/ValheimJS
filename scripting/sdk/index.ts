@@ -117,6 +117,8 @@ export type { ChatCommandDefinition } from "./api/types";
 export type { SyncEntity } from "./api/types";
 export { fs, game, players, world } from "./access";
 export { assets, importText, importYaml, importToml } from "./assets";
+export { web, WebRequest, type WebRequestOptions, type WebResponse, type WebOperation, type WebEventMeta, type WebDataHandler, type WebHeadersHandler, type WebCompleteHandler, type WebErrorHandler } from "./web";
+export { llm, Llm, type LlmClientOptions, type LlmMessage, type LlmResponseFormat, type LlmChatOptions, type LlmResult, type LlmOperation } from "./llm";
 export type {
     Handler,
     HostApiSurface,

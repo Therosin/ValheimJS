@@ -1,4 +1,5 @@
 using System.Globalization;
+using Newtonsoft.Json;
 
 namespace ValheimJS.Utils;
 
@@ -7,18 +8,7 @@ internal static class Json
 {
     internal static string Quote(string? value)
     {
-        if (value == null)
-        {
-            return "null";
-        }
-
-        return "\"" +
-               value.Replace("\\", "\\\\")
-                   .Replace("\"", "\\\"")
-                   .Replace("\n", "\\n")
-                   .Replace("\r", "\\r")
-                   .Replace("\t", "\\t") +
-               "\"";
+        return value == null ? "null" : JsonConvert.ToString(value);
     }
 
     internal static string Number(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);

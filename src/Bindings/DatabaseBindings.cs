@@ -115,7 +115,7 @@ internal sealed class DatabaseBindings : JsBindings
                 throw new InvalidOperationException("db.updateWhere: the document has no usable id.");
             }
 
-            Storage.DocumentStore.Put(plugin, name, id!, patch.Stringify(replacement));
+            Storage.DocumentStore.Put(plugin, name, Require(id!), patch.Stringify(replacement));
             written++;
         }
 
@@ -124,11 +124,19 @@ internal sealed class DatabaseBindings : JsBindings
 
     private static string Require(string value)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (string.IsNullOrEmpty(value) || value.Length > 80)
         {
-            throw new ArgumentException("collection and id must not be empty.", nameof(value));
+            throw new ArgumentException("Database collection names and ids must contain 1 to 80 lowercase ASCII letters, digits or hyphens.", nameof(value));
         }
 
-        return value.Trim();
+        foreach (var character in value)
+        {
+            if (!((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') || character == '-'))
+                throw new ArgumentException("Database collection names and ids must contain only lowercase ASCII letters, digits or hyphens.", nameof(value));
+        }
+        // Windows treats these names as devices even with a .json extension.
+        if (value is "con" or "prn" or "aux" or "nul" or "com1" or "com2" or "com3" or "com4" or "com5" or "com6" or "com7" or "com8" or "com9" or "lpt1" or "lpt2" or "lpt3" or "lpt4" or "lpt5" or "lpt6" or "lpt7" or "lpt8" or "lpt9")
+            throw new ArgumentException("Database collection name or id is reserved by Windows.", nameof(value));
+        return value;
     }
 }

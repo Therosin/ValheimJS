@@ -43,6 +43,8 @@ public sealed class JsHost
     private readonly Services.AccountService? _accounts;
     private readonly Services.PermissionService? _permissions;
     private readonly Func<bool>? _worldReady;
+    private readonly Core.WebClient _web;
+    private readonly bool _ownsWeb;
     private readonly Dictionary<string, JsPlugin> _plugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _errors = new();
     private int _pumpErrors;
@@ -61,7 +63,9 @@ public sealed class JsHost
         Core.ChatCommands? commands = null,
         Services.AccountService? accounts = null,
         Services.PermissionService? permissions = null,
-        Func<bool>? worldReady = null)
+        Func<bool>? worldReady = null,
+        Func<string>? webAllowlist = null,
+        Core.WebClient? webClient = null)
     {
         if (!Enum.IsDefined(typeof(ProcessSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
         _processSide = side;
@@ -72,6 +76,8 @@ public sealed class JsHost
         _accounts = accounts;
         _permissions = permissions;
         _worldReady = worldReady;
+        _ownsWeb = webClient == null;
+        _web = webClient ?? new Core.WebClient(webAllowlist ?? (() => ""));
         _options = options ?? new JsRuntimeOptions();
         _root = root;
         _pluginsDir = Path.Combine(root, "plugins");
@@ -100,7 +106,7 @@ public sealed class JsHost
     /// <summary>Drops every plugin and rebuilds the engine. Safe to call repeatedly.</summary>
     public void Reload()
     {
-        Dispose();
+        DisposeRuntime();
 
         _errors.Clear();
         _plugins.Clear();
@@ -278,6 +284,12 @@ public sealed class JsHost
 
     public void Dispose()
     {
+        DisposeRuntime();
+        if (_ownsWeb) _web.Dispose();
+    }
+
+    private void DisposeRuntime()
+    {
         foreach (var plugin in _plugins.Values)
         {
             plugin.Dispose();
@@ -356,7 +368,8 @@ public sealed class JsHost
         _commands,
         _accounts,
         _permissions,
-        _worldReady);
+        _worldReady,
+        webClient: _web);
 
     private PluginServices ServicesFor(PluginManifest manifest, string directory)
     {

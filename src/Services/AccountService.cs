@@ -3,8 +3,9 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
-using System.Runtime.Serialization.Json;
-using System.Xml;
+using System.IO;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using ValheimJS.Networking;
 using ValheimJS.Storage;
 
@@ -110,11 +111,10 @@ public sealed class AccountService
     {
         RequireAccount(id);
         if (json == null || Encoding.UTF8.GetByteCount(json) > 16384) throw new ArgumentException("Account plugin data is limited to 16 KiB.");
-        using (var reader = JsonReaderWriterFactory.CreateJsonReader(Encoding.UTF8.GetBytes(json), new XmlDictionaryReaderQuotas { MaxDepth = 32 }))
+        using (var reader = new JsonTextReader(new StringReader(json)) { MaxDepth = 32, DateParseHandling = DateParseHandling.None })
         {
-            reader.MoveToContent();
-            if (reader.GetAttribute("type") != "object") throw new ArgumentException("Account plugin data must be a JSON object.");
-            while (reader.Read()) { }
+            if (JToken.ReadFrom(reader).Type != JTokenType.Object || reader.Read())
+                throw new ArgumentException("Account plugin data must be a single JSON object.");
         }
         _database.Put(Owner(plugin), "accounts", AccountId(id), json);
     }

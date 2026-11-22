@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Runtime.Serialization.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -39,7 +38,7 @@ public sealed class RpcRemoteException : Exception
 /// <summary>
 /// Multiplexed, JSON-serialized C# RPCs. Call Install on the Unity thread, and dispose
 /// registrations with their owner. Handlers run on the game's RPC dispatch thread.
-/// Payload types must be supported by DataContractJsonSerializer on both peers.
+/// RPC v1 retains its existing JSON data-contract and dictionary wire format.
 /// </summary>
 public static class RpcBus
 {
@@ -202,15 +201,13 @@ public static class RpcBus
 
     internal static byte[] Serialize(object? value, Type type)
     {
-        using var stream = new MemoryStream();
-        new DataContractJsonSerializer(type).WriteObject(stream, value);
-        if (stream.Length > MaxPayload) throw new InvalidOperationException("RPC payload is too large.");
-        return stream.ToArray();
+        var bytes = LegacyRpcJson.Serialize(value, type);
+        if (bytes.Length > MaxPayload) throw new InvalidOperationException("RPC payload is too large.");
+        return bytes;
     }
     internal static object? Deserialize(byte[] bytes, Type type)
     {
-        using var stream = new MemoryStream(bytes, false);
-        return new DataContractJsonSerializer(type).ReadObject(stream);
+        return LegacyRpcJson.Deserialize(bytes, type);
     }
     private static string Key(string channel, string eventName) => channel + "\0" + eventName;
     private static void ValidateName(string value, string parameter)

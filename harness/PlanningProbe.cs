@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
+using Newtonsoft.Json;
 using ValheimJS.AI;
 using ValheimJS.Bindings;
 using ValheimJS.Core;
@@ -121,12 +121,12 @@ internal static class PlanningProbe
                 Assert(Tick(host, unknown, 0) == "failure:0:unknown-action", "unknown action");
 
                 var cancelled = host.DispatchTo("probe", "cancelled", "{}") ?? "null";
-                Assert(host.DispatchTo("probe", "cancel", JsonSerializer.Serialize(new { id = JsonSerializer.Deserialize<string>(cancelled) })) == "true", "cancel");
+                Assert(host.DispatchTo("probe", "cancel", JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(cancelled) })) == "true", "cancel");
                 Assert(Tick(host, cancelled, 0) == "cancelled:0:plugin-cancel", "cancel immutable");
 
                 _nativeMode = "success";
                 var released = host.DispatchTo("probe", "release", "{}") ?? "null";
-                Assert(host.DispatchTo("probe", "cancel", JsonSerializer.Serialize(new { id = JsonSerializer.Deserialize<string>(released) })) == "false", "release drops plan");
+                Assert(host.DispatchTo("probe", "cancel", JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(released) })) == "false", "release drops plan");
 
                 var basic = Text(host, "plannerBasic");
                 Assert(basic == "high:low,high", "planner basic: " + basic);
@@ -150,7 +150,7 @@ internal static class PlanningProbe
                 Assert(planned == "work:work:work", "planner plan: " + planned);
 
                 var plannerScoped = host.DispatchTo("probe", "plannerScope", "{}") ?? "null";
-                var plannerPayload = JsonSerializer.Serialize(new { id = JsonSerializer.Deserialize<string>(plannerScoped) });
+                var plannerPayload = JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(plannerScoped) });
                 Assert(host.DispatchTo("other", "readPlanner", plannerPayload) == "true",
                     "other plugin cannot access planner: " + plannerScoped);
 
@@ -170,7 +170,7 @@ internal static class PlanningProbe
                 Assert(feedback == "hunt:hunt:1:20:1:0.23:0.23", "utility feedback: " + feedback);
 
                 var followPlan = host.DispatchTo("probe", "followCreate", "{}") ?? "null";
-                var followId = JsonSerializer.Deserialize<string>(followPlan)!;
+                var followId = JsonConvert.DeserializeObject<string>(followPlan)!;
                 Assert(FollowTick(host, followId, 10, 0, 0) == "running:0:", "follow starts");
                 Assert(FollowTick(host, followId, 2, 0, 1000) == "running:0:", "follow within range waits for stop");
                 Assert(FollowTick(host, followId, 2, 0, 1200) == "running:0:", "follow stop grace holds");
@@ -190,7 +190,7 @@ internal static class PlanningProbe
                     "utility prerequisite: " + prereq);
 
                 var scoped = host.DispatchTo("probe", "scope", "{}") ?? "null";
-                var scopedPayload = JsonSerializer.Serialize(new { id = JsonSerializer.Deserialize<string>(scoped) });
+                var scopedPayload = JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(scoped) });
                 Assert(host.DispatchTo("other", "read", scopedPayload) == "true", "other plugin cannot access plan: " + scoped);
 
                 var noResolver = host.DispatchTo("probe", "nullResolver", "{}") ?? "null";
@@ -225,24 +225,24 @@ internal static class PlanningProbe
 
     private static string FollowTick(JsHost host, string id, double x, double z, double now)
     {
-        var payload = JsonSerializer.Serialize(new { x, z, now });
+        var payload = JsonConvert.SerializeObject(new { x, z, now });
         var answer = host.DispatchTo("probe", "followTick", payload);
-        return answer == null ? "null" : JsonSerializer.Deserialize<string>(answer) ?? answer;
+        return answer == null ? "null" : JsonConvert.DeserializeObject<string>(answer) ?? answer;
     }
 
     private static string Text(JsHost host, string hook)
     {
         var answer = host.DispatchTo("probe", hook, "{}");
-        return answer == null ? "null" : JsonSerializer.Deserialize<string>(answer) ?? answer;
+        return answer == null ? "null" : JsonConvert.DeserializeObject<string>(answer) ?? answer;
     }
 
     private static string Tick(JsHost host, string id, double now)
     {
-        var planId = JsonSerializer.Deserialize<string>(id)
+        var planId = JsonConvert.DeserializeObject<string>(id)
             ?? throw new InvalidOperationException("plan id did not decode: " + id);
-        var payload = JsonSerializer.Serialize(new { id = planId, now });
+        var payload = JsonConvert.SerializeObject(new { id = planId, now });
         var answer = host.DispatchTo("probe", "tick", payload);
-        return answer == null ? "null" : JsonSerializer.Deserialize<string>(answer) ?? answer;
+        return answer == null ? "null" : JsonConvert.DeserializeObject<string>(answer) ?? answer;
     }
 
     private static void Assert(bool condition, string message)

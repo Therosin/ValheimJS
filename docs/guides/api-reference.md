@@ -779,14 +779,19 @@ Rules and costs:
 
 | Rule | Why |
 |---|---|
-| Every document needs `id: string \| number` | it is the filename; ids are escaped, never parsed |
-| Use stable ids — `SteamID64`, prefab name, quest slug | object references and timestamps make lookups useless |
+| Every document needs `id: string \| number` | its string representation must satisfy the key rules below |
+| Use stable ids — account GUID, SteamID64, or a lowercase quest slug | object references and timestamps make lookups useless |
 | `all()`/`find()` are cheap per call but read the whole collection | avoid them in `onServerTick` |
 | `save()` writes one small file | durable immediately; batch instead of saving every tick |
 | Data is per plugin, per machine | write authoritative state on the server |
 
 `find` and `updateWhere` loop in the host; only your predicate and patch run in the script. A patch
 must return the whole document (the facade merges for you).
+
+Collection names and document ids must contain 1–80 lowercase ASCII letters, digits or hyphens.
+Windows device names such as `con` and `com1` are rejected. This restriction prevents collisions
+in the legacy filename encoding. Existing files with unsupported names are not automatically
+migrated; see [storage limits](../runtime.md#storage-boundaries-and-known-limits).
 
 ## `signals`
 

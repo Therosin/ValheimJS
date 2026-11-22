@@ -19,13 +19,14 @@ import {
 import type { Inventory } from "../../../sdk/api/generated";
 import { compileBehaviours } from "../lib/behaviours";
 import { VillagerRuntime } from "../lib/villager";
+import { canTrySpawn, spawnFailed, spawnSucceeded } from "../lib/spawn-retry";
 import {
     createVillagerAI,
     profileFor,
     type VillagerActivity
 } from "../definitions";
 
-/** `home=x,y,z` keeps the villagers alive on a dedicated server with no players. */
+/** Optional fixed spawn and home position. */
 function configuredHome(config: (key: string) => string | null): NpcPos | null {
     const raw = config("home");
     if (!raw) return null;
@@ -59,8 +60,9 @@ function distanceTo(left: NpcPos, right: NpcPos): number {
 function migrateVillagers(
     entities: ReturnType<typeof npc.handles>,
     home: NpcPos
-): number {
+): { moved: number; failed: boolean } {
     let moved = 0;
+    let failed = false;
     for (const entity of entities) {
         if (!VILLAGER_NAMES.has(entity.name)) continue;
         const view = npc.perception(entity);
@@ -79,6 +81,7 @@ function migrateVillagers(
         };
         const spawned = npc.spawn("villager", { position, name: entity.name });
         if (!spawned) {
+            failed = true;
             log(`[${entity.name}] move failed: spawn refused at ${Math.round(home.x)}, ${Math.round(home.z)}`);
             continue;
         }
@@ -96,7 +99,7 @@ function migrateVillagers(
                 `to ${Math.round(position.x)}, ${Math.round(position.z)}`
         );
     }
-    return moved;
+    return { moved, failed };
 }
 
 function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean) {
@@ -324,7 +327,6 @@ export default definePlugin({
 
         const home = configuredHome(key => ctx.host.config(key));
         const existing = npc.handles("villager");
-        if (home !== null && migrateVillagers(existing, home) > 0) return;
 
         const kept = new Map<string, (typeof existing)[number]>();
         for (const entity of existing) {
@@ -335,22 +337,31 @@ export default definePlugin({
             }
         }
 
+        const api = ctx.host.api;
+        const online = "players" in api && "online" in api.players ? api.players.online() : [];
+        const local = "players" in api && "local" in api.players ? api.players.local() : null;
+        const player = online[0] ?? local;
+        const now = Date.now();
+        if (!canTrySpawn(ctx.state, now, !!player)) return;
+
+        if (home !== null) {
+            const migration = migrateVillagers(existing, home);
+            if (migration.failed) { spawnFailed(ctx.state, now); return; }
+            if (migration.moved > 0) { spawnSucceeded(ctx.state); return; }
+        }
         if (kept.size === VILLAGERS.length) {
             ctx.state.spawned = true;
+            spawnSucceeded(ctx.state);
             return;
         }
 
         // Let WorldManager's 10 s rehydrate pass adopt older NPCs before spawning new ones.
         const spawnAt = typeof ctx.state.spawnAt === "number" ? ctx.state.spawnAt : 0;
-        if (spawnAt === 0) ctx.state.spawnAt = Date.now() + 12_000;
-        if (spawnAt === 0 || Date.now() < spawnAt) return;
+        if (spawnAt === 0) ctx.state.spawnAt = now + 12_000;
+        if (spawnAt === 0 || now < spawnAt) return;
 
         let base: NpcPos | null = home;
         if (!base) {
-            const api = ctx.host.api;
-            const online = "players" in api && "online" in api.players ? api.players.online() : [];
-            const local = "players" in api && "local" in api.players ? api.players.local() : null;
-            const player = online[0] ?? local;
             if (!player) {
                 if (!ctx.state.waiting) {
                     ctx.state.waiting = true;
@@ -361,6 +372,7 @@ export default definePlugin({
             base = { x: player.x, y: player.y, z: player.z };
         }
 
+        let failed = false;
         for (const villager of VILLAGERS) {
             if (kept.has(villager.name)) continue;
             const position = {
@@ -374,8 +386,11 @@ export default definePlugin({
                     `spawned ${villager.name} ${entity.id} at ` +
                         `${Math.round(position.x)}, ${Math.round(position.z)}`
                 );
-            }
+            } else failed = true;
         }
+
+        if (failed) spawnFailed(ctx.state, now);
+        else spawnSucceeded(ctx.state);
 
         ctx.state.spawned = kept.size === VILLAGERS.length || npc.handles("villager").length >= VILLAGERS.length;
     })

@@ -15,6 +15,7 @@ using ValheimJS.Scripting;
 namespace ValheimJS;
 
 [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
+[BepInDependency("com.ValheimModding.NewtonsoftJsonDetector", BepInDependency.DependencyFlags.HardDependency)]
 public class Plugin : BaseUnityPlugin
 {
     internal static new ManualLogSource Logger = null!;
@@ -26,6 +27,7 @@ public class Plugin : BaseUnityPlugin
     private ConfigEntry<long> _maxStatements = null!;
     private ConfigEntry<int> _timeoutMs = null!;
     private ConfigEntry<int> _limitRecursion = null!;
+    private ConfigEntry<string> _webAllowlist = null!;
 
     private JsHost? _host;
     private Harmony? _harmony;
@@ -34,6 +36,8 @@ public class Plugin : BaseUnityPlugin
     private float _tickAccumulator;
     private readonly List<IStartupModule> _modules = new();
     private Core.Networking? _network;
+    private Core.WebClient? _web;
+    internal Core.WebClient Web => _web ?? throw new InvalidOperationException("Web service has not started.");
     private World.WorldManager? _world;
     internal Core.Networking Network => _network ?? throw new InvalidOperationException("Networking has not started.");
     private Core.ChatCommands? _commands;
@@ -61,6 +65,7 @@ public class Plugin : BaseUnityPlugin
         _maxStatements = Config.Bind("Runtime", "MaxStatements", 5_000_000L, "Statement budget per plugin execution. 0 disables.");
         _timeoutMs = Config.Bind("Runtime", "TimeoutMs", 2_000, new ConfigDescription("Milliseconds per plugin execution before it is aborted. 0 disables.", new AcceptableValueRange<int>(0, 60_000)));
         _limitRecursion = Config.Bind("Runtime", "LimitRecursion", 256, new ConfigDescription("Maximum JS call depth. 0 disables.", new AcceptableValueRange<int>(0, 4096)));
+        _webAllowlist = Config.Bind("Web", "AllowedDomains", "", "Comma-separated trusted HTTP(S) destination hostnames. Empty denies all. * matches within one hostname segment, e.g. api.*.example.com; redirects are not followed.");
 
         if (!_enabled.Value)
         {
@@ -108,6 +113,7 @@ public class Plugin : BaseUnityPlugin
     {
         Utils.RpcBus.Install();
         _network = new Core.Networking(new global::ValheimJS.Networking.RoutedRpcTransport(), message => Logger.LogError(message));
+        _web = new Core.WebClient(() => _webAllowlist.Value);
         _commands = new Core.ChatCommands(_network.Post, message => Logger.LogError(message));
         Accounts = new Services.AccountService(Path.Combine(_pluginRoot.Value, "services", "accounts"),
             () => ZNet.instance != null && ZNet.instance.IsServer());
@@ -131,7 +137,8 @@ public class Plugin : BaseUnityPlugin
                 LimitRecursion = _limitRecursion.Value
             }, networking: _network, commands: _commands, accounts: Accounts, permissions: Permissions,
             worldReady: () => GameEnvironment.WorldReady &&
-                         (GameEnvironment.Dedicated || GameEnvironment.PlayerReady));
+                         (GameEnvironment.Dedicated || GameEnvironment.PlayerReady),
+            webClient: _web);
         ValheimBridge.Emit = _host.Emit;
         ValheimBridge.WorldSnapshot = BuildWorldSnapshot;
     }
@@ -156,6 +163,8 @@ public class Plugin : BaseUnityPlugin
         _world = null;
         _network?.Dispose();
         _network = null;
+        _web?.Dispose();
+        _web = null;
         Utils.RpcBus.Shutdown();
         global::Core.Container.Container.ClearAll();
     }

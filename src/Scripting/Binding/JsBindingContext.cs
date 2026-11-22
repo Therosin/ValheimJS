@@ -21,6 +21,9 @@ public sealed class JsBindingContext : IDisposable
     private readonly Services.AccountService? _accounts;
     private readonly Services.PermissionService? _permissions;
     private readonly Func<bool>? _worldReady;
+    private readonly Func<string> _webAllowlist;
+    private Core.WebClient? _web;
+    private bool _ownsWeb;
     private Scripting.Types.JsTypeRegistry? _types;
     private Jint.Engine? _engine;
     private ValheimJS.AI.BehaviourService? _behaviours;
@@ -38,7 +41,9 @@ public sealed class JsBindingContext : IDisposable
         Core.ChatCommands? commands = null,
         Services.AccountService? accounts = null,
         Services.PermissionService? permissions = null,
-        Func<bool>? worldReady = null)
+        Func<bool>? worldReady = null,
+        Func<string>? webAllowlist = null,
+        Core.WebClient? webClient = null)
     {
         if (!Enum.IsDefined(typeof(ProcessSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
         ProcessSide = side;
@@ -54,6 +59,8 @@ public sealed class JsBindingContext : IDisposable
         _accounts = accounts;
         _permissions = permissions;
         _worldReady = worldReady;
+        _webAllowlist = webAllowlist ?? (() => "");
+        _web = webClient;
     }
 
     /// <summary><c>server</c> on a dedicated process, <c>client</c> otherwise.</summary>
@@ -67,6 +74,14 @@ public sealed class JsBindingContext : IDisposable
     public Core.ChatCommands ChatCommands => _commands ?? throw new InvalidOperationException("Command registry was not supplied by the host.");
     public Services.AccountService Accounts => _accounts ?? throw new InvalidOperationException("AccountService was not supplied by the host.");
     public Services.PermissionService Permissions => _permissions ?? throw new InvalidOperationException("PermissionService was not supplied by the host.");
+    internal Core.WebClient Web
+    {
+        get
+        {
+            if (_web == null) { _web = new Core.WebClient(_webAllowlist); _ownsWeb = true; }
+            return _web;
+        }
+    }
 
     /// <summary>Host-supplied world readiness; probes without a game default to true.</summary>
     public bool WorldReady => _worldReady?.Invoke() ?? true;
@@ -207,6 +222,8 @@ public sealed class JsBindingContext : IDisposable
         }
 
         _binders.Clear();
+        if (_ownsWeb) _web?.Dispose();
+        _web = null;
         _behaviours?.Dispose();
         _behaviours = null;
         lock (_gate)

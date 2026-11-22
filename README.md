@@ -16,6 +16,10 @@ Server and client scripting for Valheim. Plugins are written in TypeScript, bund
 independent shared/server/client scripts, and executed in-process by [Jint](https://github.com/sebastienros/jint) inside
 a BepInEx 5 plugin. The C# side is the authoritative implementation of the JavaScript API.
 
+ValheimJS also requires the enabled ValheimModding JsonDotNET BepInEx plugin
+(`com.ValheimModding.NewtonsoftJsonDetector`) on each process. It supplies the shared
+`Newtonsoft.Json` assembly; ValheimJS does not deploy its own copy.
+
 ```
 TypeScript plugin ──bun──► <name>/{shared,server,client}.js ──► Jint engine ──► [JsBinder] classes
                                                           │
@@ -168,6 +172,7 @@ export default definePlugin(Greeter);
 | `ui` | `UiBindings` | client-side YAML panels, bindings and events |
 | `draw` | `DrawBindings` | world-space lines/meshes; server calls replicate to clients |
 | `net` | `NetBindings` | adapter over `Core/Networking` channels/events |
+| `web` | `WebBindings` | owner-allowlisted asynchronous HTTP requests |
 | `sync` | `SyncBindings` | adapter over `Core/NetworkSync` binary frames |
 | `ChatCommands` | `ChatCommandsBindings` | native command registry, account gates and contextual help |
 | `AccountService` | `AccountBindings` | authoritative account queries and publisher-owned metadata |

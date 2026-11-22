@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using System.Text.Json;
+using Newtonsoft.Json.Linq;
 using ValheimJS.Bindings;
 using ValheimJS.Commands;
 using ValheimJS.Services;
@@ -49,8 +49,8 @@ internal static class RoleCommandProbe
             var unverified = new CommandUser(43, "Unknown", null, replies.Add);
             (int Validated, int Executed) Counts()
             {
-                using var json = JsonDocument.Parse(host.DispatchTo("role-probe", "counts", "{}")!);
-                return (json.RootElement.GetProperty("validations").GetInt32(), json.RootElement.GetProperty("executions").GetInt32());
+                var json = JObject.Parse(host.DispatchTo("role-probe", "counts", "{}")!);
+                return (json.Value<int>("validations"), json.Value<int>("executions"));
             }
             void Pump(Func<bool> until)
             {

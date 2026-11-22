@@ -82,6 +82,7 @@ internal static class AccountProbe
             var blocked = new ValheimJS.Storage.DocumentDatabase(blockedRoot);
             Throws(() => blocked.Put("test", "records", "one", "{}"), "failed write reported success");
             Assert(blocked.Get("test", "records", "one") == null, "failed write replaced cached data");
+            DatabaseKeys(root);
             CommandAccess(accounts, permissions, account.Id);
             ScriptAccess(root, accounts, permissions, account.Id);
             Console.WriteLine("PASS: persistent accounts, shared publisher data, authority, separate permissions, command gating and scoped JS API");
@@ -89,6 +90,24 @@ internal static class AccountProbe
         }
         catch (Exception error) { Console.Error.WriteLine("FAIL: account probe: " + error); return 1; }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void DatabaseKeys(string root)
+    {
+        var require = typeof(DatabaseBindings).GetMethod("Require", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var valid in new[] { "quest-1", "a", "123", Guid.NewGuid().ToString() })
+            Assert((string)require.Invoke(null, new object[] { valid })! == valid, "safe database key rejected");
+        foreach (var invalid in new[] { "a/b", "a_002fb", "A", "con", "a.", new string('a', 81) })
+            Throws(() => require.Invoke(null, new object[] { invalid }), "unsafe database key accepted");
+
+        var data = Path.Combine(root, "legacy-case");
+        var directory = Path.Combine(data, "test", "db", "records");
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "Record.json"), "{\"id\":\"Record\"}");
+        var database = new ValheimJS.Storage.DocumentDatabase(data);
+        Throws(() => database.Put("test", "records", "record", "{}"), "case collision accepted");
+        Assert(File.ReadAllText(Path.Combine(directory, "Record.json")).Contains("Record"), "case collision modified legacy data");
+        Throws(() => database.Put("test", "Records", "new", "{}"), "collection case collision accepted");
     }
 
     private static void CommandAccess(AccountService accounts, PermissionService permissions, string id)

@@ -1,21 +1,19 @@
-using System.IO;
-using System.Runtime.Serialization.Json;
-using System.Text;
+using Newtonsoft.Json;
 
 namespace ValheimJS.Networking;
 
 /// <summary>JSON DTO conversion for native event consumers and binding adapters.</summary>
 internal static class NetworkJson
 {
-    internal static string Write<T>(T value)
+    private static readonly JsonSerializerSettings Settings = new()
     {
-        using var stream = new MemoryStream();
-        new DataContractJsonSerializer(typeof(T), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).WriteObject(stream, value);
-        return Encoding.UTF8.GetString(stream.ToArray());
-    }
-    internal static T Read<T>(string json)
-    {
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json), false);
-        return (T)new DataContractJsonSerializer(typeof(T), new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true }).ReadObject(stream)!;
-    }
+        TypeNameHandling = TypeNameHandling.None,
+        DateParseHandling = DateParseHandling.None,
+        DateFormatHandling = DateFormatHandling.MicrosoftDateFormat,
+        CheckAdditionalContent = true,
+        MaxDepth = 64,
+        Converters = { new ValheimJS.Utils.LegacyByteArrayConverter() }
+    };
+    internal static string Write<T>(T value) => JsonConvert.SerializeObject(value, Settings);
+    internal static T Read<T>(string json) => JsonConvert.DeserializeObject<T>(json, Settings)!;
 }

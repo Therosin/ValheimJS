@@ -19,6 +19,8 @@ Examples with relative `sdk/index` imports are repository-local examples; replac
 | [NPCs and AI](npc-ai.md) | Scripted NPCs, perception, inventories, native plans, utility policy, cooking/fire and behaviour trees |
 | [Declarative UI](ui.md) | YAML panels, components, imports, bindings and events |
 | [Signals](api-reference.md#signals) | Observe state transitions and compose predicates |
+| [Web requests](web.md) | Call an owner-allowlisted community API from server or client |
+| [Language model clients](llm.md) | Stream and request structured output from a compatible endpoint |
 | [Recipes](recipes.md) | Spawning, status files, persistence, RPC, keyboard |
 | [Process branches](process-branches.md) | Shared/server/client entries, startup gates and player hosts |
 | [Chat commands](chat-commands.md) | Private commands, aliases, leading options and async validation |
