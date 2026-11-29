@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace ValheimJS.AI;
+namespace ValheimJS.Utils;
 
 /// <summary>
 /// Identifies the kind of operation received by Blackboard middleware.

@@ -201,7 +201,7 @@ or `portal`.
 Item and pickable entries carry `item`: normalized type, quality, stack, durability, weight,
 armor, tool tier, damage channels, food values and equip slot. Containers carry a cheap
 `container` summary (slots, free space, category counts/amounts, best food, scan age), while full
-contents remain an explicit `npc.container(id).items` query. Characters carry `equipment` for
+contents remain an explicit `world().container(id).items` query. Characters carry `equipment` for
 their currently equipped hand/armor slots, not their backpack contents.
 `ready` is the harvestable flag for pickables (read from the ZDO even while culled), alive for
 characters, and `true` for other objects.
@@ -282,12 +282,12 @@ client discovers already existed, so the first hook there is `onRehydrate`.
 ### Body, inventory and world interaction
 
 The same accessor backs NPC inventories and world containers; the provider decides which verbs
-are legal. Bodies support item and equipment verbs; containers are read-only and report
-`not-supported` for mutations and `null` for `equipment`.
+are legal. Bodies support item and equipment verbs; world containers support `add`/`remove` on the
+server authority and report `not-supported` for equipment verbs and `null` for `equipment`.
 
 ```ts
 const inventory = npc.inventory(this);       // owned body inventory
-const chest = npc.container(chestId);        // world container
+const chest = world().container(chestId);    // world container
 
 inventory.has("CookedMeat");                 // query
 inventory.count("Wood");
@@ -417,7 +417,7 @@ ctx.run([{ craft: "club" }], { craft: recipe => npc.craft(this, recipe) });
 `npc.boardGet`, `npc.boardSnapshot`, `npc.boardOnChange` and `npc.boardOff` expose the
 core-owned per-NPC board (one reactive Blackboard channel per NPC). Core publishes `ready`,
 `action`, `combat`, `self` and `hungry` when they change; plugin boards
-(`ai.board.local(...)`) remain separate. Subscribe from a plugin to mirror core state or
+(`board.local(...)`) remain separate. Subscribe from a plugin to mirror core state or
 react without polling:
 
 ```ts
@@ -911,7 +911,7 @@ cookable, and adds a `refuel` goal for an empty fire.
 
 The NPC inventory UI is native, not a plugin panel. A humanoid NPC’s `Container` opens the vanilla
 `InventoryGui` container grid; the client edits a mirror snapshot and the server applies it. JS
-inventory access (`npc.inventory`, `npc.container`) remains the script-facing surface. Do not build
+inventory access (`npc.inventory`, `world().container`) remains the script-facing surface. Do not build
 a parallel inventory panel.
 
 `utility.available(view)` lists goals that pass eligibility, cooldown and the score threshold.
@@ -1118,17 +1118,17 @@ produce different choices.
   the persisted utility stats under `utility`, so a reload resumes the same preferences.
 - `onDamaged` and `onHeard` feed `utility.record`, preserving the event context from the moment it
   happened. The demo feedback rules can then react to danger away from home.
-- **Hot state** lives in a per-villager blackboard scope (`ai.board.local('npc:<id>')`): `activity`,
+- **Hot state** lives in a per-villager blackboard scope (`board.local('npc:<id>')`): `activity`,
   `needs`, `threat`, `home`, `sheltered` and transitions such as `activity:start`/`activity:complete`.
-- **Shared coordination** uses `ai.board.join('village:life-demo')`. Each villager joins on spawn,
+- **Shared coordination** uses `board.join('village:life-demo')`. Each villager joins on spawn,
   publishes `villager:online`/`threat:seen`, and translates another villager's threat signal into
   its own local `heard:threat` event. It does not copy the other villager's state.
 - **Lifetime** is explicit: `BoardMembership.dispose()` drops shared subscriptions, and
   `local.release()` drops the per-villager channel on despawn.
 
 ```ts
-const local = ai.board.local(`npc:${view.id}`);
-const village = ai.board.join("village:life-demo");
+const local = board.local(`npc:${view.id}`);
+const village = board.join("village:life-demo");
 
 local.onSignal("threat:seen", (_name, threat) => {
     village.emit("threat:seen", { sourceId: view.id, threat });

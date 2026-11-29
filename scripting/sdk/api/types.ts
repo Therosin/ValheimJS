@@ -321,7 +321,7 @@ export interface NpcSensed {
     food: boolean;
     /** Native item facts for item/pickable entries, or null for other targets. */
     item: NpcItemInfo | null;
-    /** Cheap container summary; full contents require `npc.container(id).items`. */
+    /** Cheap container summary; full contents require `world().container(id).items`. */
     container: NpcContainerInfo | null;
     /** Equipped items for characters; null for non-characters. */
     equipment: NpcEquipmentInfo | null;

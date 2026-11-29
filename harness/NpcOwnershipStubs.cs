@@ -1,4 +1,4 @@
-// Minimal deterministic game surfaces for testing the actual ownership coordinator outside Unity.
+// Minimal deterministic game surfaces for testing the actual ownership coordinator and container storage outside Unity.
 namespace UnityEngine
 {
     public struct Vector3 { public float x, y, z; }
@@ -21,15 +21,16 @@ public readonly struct ZDOID
 }
 public sealed class ZDO
 {
-    public ZDOID m_uid; public uint DataRevision; public long Owner;
+    public ZDOID m_uid; public uint DataRevision; public long Owner; public int InUse;
     public bool IsOwner() => Owner == 1;
     public long GetOwner() => Owner;
     public void SetOwner(long owner) => Owner = owner;
-    public int GetInt(int key, int fallback) => 0;
+    public int GetInt(int key, int fallback) => key == ZDOVars.s_inUse ? InUse : fallback;
 }
 public sealed class ZNetView
 {
     public ZDO Data = new();
+    public UnityEngine.Transform transform = new();
     public bool IsValid() => true;
     public bool IsOwner() => Data.IsOwner();
     public bool HasOwner() => Data.Owner != 0;
@@ -50,10 +51,27 @@ public sealed class ZNetScene
     public readonly Dictionary<string, UnityEngine.GameObject> Objects = new();
     public UnityEngine.GameObject? FindInstance(ZDO zdo) => Objects.TryGetValue(zdo.m_uid.ToString(), out var go) ? go : null;
 }
-public sealed class Container { public bool InUse; public bool IsInUse() => InUse; }
+public sealed class Vagon
+{
+    public bool IsInUse;
+    public bool InUse() => IsInUse;
+}
+public sealed class Container
+{
+    public bool InUse;
+    public ZNetView? m_rootObjectOverride;
+    public Vagon? m_wagon;
+    public ZNetView? View;
+    public int LoadCount;
+    public int SaveCount;
+    public bool IsInUse() => InUse;
+    public ZNetView? GetComponent<T>() where T : class => typeof(T) == typeof(ZNetView) ? View : null;
+    private bool Load() { LoadCount++; return true; }
+    private void Save() { SaveCount++; if (View != null) View.Data.DataRevision++; }
+}
 public sealed class Pickable { }
 public sealed class CookingStation { }
-public static class ZDOVars { public static int s_inUse; }
+public static class ZDOVars { public static int s_inUse = 1; }
 public sealed class PrivateArea
 {
     private static readonly List<PrivateArea> m_allAreas = new();

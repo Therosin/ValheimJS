@@ -357,6 +357,52 @@ export interface SignalsApi {
 }
 
 /**
+ * Reactive blackboard: local plugin scopes, shared world channels, signals and middleware.
+ */
+export interface BoardApi {
+    /**
+     * Drops a local channel created by this plugin. Shared channels cannot be dropped.
+     */
+    drop(channel: string | null): boolean;
+    /**
+     * Emits a named signal on a blackboard scope; only that scope's listeners receive it.
+     */
+    emit(name: string, data: unknown, channel: string | null): void;
+    /**
+     * Reads a blackboard scope. Empty channel is this plugin's local root; @local/<name> is a local channel; @shared or @shared/<name> is the world-shared board.
+     */
+    get(key: string, channel: string | null): unknown;
+    /**
+     * True when the blackboard scope contains the key.
+     */
+    has(key: string, channel: string | null): boolean;
+    /**
+     * Cancels a blackboard change/signal/middleware subscription.
+     */
+    off(subscription: number): boolean;
+    /**
+     * Subscribes to blackboard state changes; empty key means every key. Returns a subscription id.
+     */
+    onChange(key: string, callback: (...args: unknown[]) => unknown, channel: string | null): number;
+    /**
+     * Subscribes to blackboard signals; empty name means every signal. Returns a subscription id.
+     */
+    onSignal(name: string, callback: (...args: unknown[]) => unknown, channel: string | null): number;
+    /**
+     * Sets a blackboard scope value. See get for scope syntax.
+     */
+    set(key: string, value: unknown, channel: string | null): void;
+    /**
+     * Copies all state from a blackboard scope.
+     */
+    snapshot(channel: string | null): Record<string, unknown>;
+    /**
+     * Registers reactive middleware or a pre-commit interceptor. The callback receives an operation context with get/set/emit/cancel/replace. Returns a subscription id.
+     */
+    use(callback: (...args: unknown[]) => unknown, channel: string | null, interceptor: boolean): number;
+}
+
+/**
  * Reusable, allowlisted HTTP request handles.
  */
 export interface WebApi {
@@ -437,9 +483,17 @@ export interface WorldApi {
      */
     clientReady(): boolean;
     /**
+     * Generic inventory accessor for a world container by managed session handle or durable ZDO id.
+     */
+    container(target: string): Inventory;
+    /**
      * Containers within a radius, nearest first; limit 0 returns everything.
      */
     containersNear(x: number, y: number, z: number, radius: number, limit: number): WorldContainer[];
+    /**
+     * Creates a managed container from an existing networked container prefab on the world authority; returns a session handle or null.
+     */
+    createContainer(prefabName: string, x: number, y: number, z: number, name: string | null): string | null;
     /**
      * Destroys an object this plugin spawned; no-op for an unknown or foreign handle.
      */
@@ -543,7 +597,7 @@ export interface NpcApi {
      */
     boardSnapshot(entity: unknown): Record<string, unknown>;
     /**
-     * Generic inventory accessor for a world container.
+     * Generic inventory accessor for a world container (delegates to the shared world container accessor).
      */
     container(handle: string): Inventory;
     /**
@@ -674,46 +728,6 @@ export interface DrawApi {
  * YAML behaviour trees: compile, run per-entity instances, and bridge JS actions/conditions.
  */
 export interface AiApi {
-    /**
-     * Drops a local channel created by this plugin. Shared channels cannot be dropped.
-     */
-    boardDrop(channel: string | null): boolean;
-    /**
-     * Emits a named signal on a blackboard scope; only that scope's listeners receive it.
-     */
-    boardEmit(name: string, data: unknown, channel: string | null): void;
-    /**
-     * Reads a blackboard scope. Empty channel is this plugin's local root; @local/<name> is a local channel; @shared or @shared/<name> is the world-shared board.
-     */
-    boardGet(key: string, channel: string | null): unknown;
-    /**
-     * True when the blackboard scope contains the key.
-     */
-    boardHas(key: string, channel: string | null): boolean;
-    /**
-     * Cancels a blackboard change/signal/middleware subscription.
-     */
-    boardOff(subscription: number): boolean;
-    /**
-     * Subscribes to blackboard state changes; empty key means every key. Returns a subscription id.
-     */
-    boardOnChange(key: string, callback: (...args: unknown[]) => unknown, channel: string | null): number;
-    /**
-     * Subscribes to blackboard signals; empty name means every signal. Returns a subscription id.
-     */
-    boardOnSignal(name: string, callback: (...args: unknown[]) => unknown, channel: string | null): number;
-    /**
-     * Sets a blackboard scope value. See boardGet for scope syntax.
-     */
-    boardSet(key: string, value: unknown, channel: string | null): void;
-    /**
-     * Copies all state from a blackboard scope.
-     */
-    boardSnapshot(channel: string | null): Record<string, unknown>;
-    /**
-     * Registers reactive middleware or a pre-commit interceptor. The callback receives an operation context with get/set/emit/cancel/replace. Returns a subscription id.
-     */
-    boardUse(callback: (...args: unknown[]) => unknown, channel: string | null, interceptor: boolean): number;
     /**
      * Stops the instance and runs active execAfter hooks as interrupted.
      */
@@ -1110,6 +1124,7 @@ export interface Api {
     assets: AssetsApi;
     db: DbApi;
     signals: SignalsApi;
+    board: BoardApi;
     web: WebApi;
     llm: LlmApi;
     world: WorldApi;

@@ -1,4 +1,4 @@
-import { npc, type InventoryItem } from "../../../sdk/index";
+import { npc, world, type InventoryItem } from "../../../sdk/index";
 import type { NpcItemInfo, NpcSensed, NpcView } from "../../../sdk/api/types";
 import type { Inventory } from "../../../sdk/api/generated";
 import type { Goal, GoalDescription } from "../../../sdk/planning";
@@ -424,7 +424,7 @@ function storageEntries(view: NpcView): StoredEntry[] {
     const entries: StoredEntry[] = [];
     for (const container of containers) {
         try {
-            const inventory = npc.container(container.id);
+            const inventory = world().container(container.id);
             for (const item of inventory.items) {
                 if (item.stack > 0) entries.push({ container, item });
             }

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using ValheimJS.AI;
+using ValheimJS.Utils;
 
 namespace ValheimJS.World;
 

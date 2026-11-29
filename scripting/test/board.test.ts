@@ -1,43 +1,43 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { ai } from "../sdk/ai";
+import { board } from "../sdk/board";
 
 const calls: Array<[string, ...unknown[]]> = [];
 
 function installContext(): void {
-    const aiApi = {
-        boardGet: (_key: string, _channel: string | null) => null,
-        boardSet: (_key: string, _value: unknown, channel: string | null) => {
+    const boardApi = {
+        get: (_key: string, _channel: string | null) => null,
+        set: (_key: string, _value: unknown, channel: string | null) => {
             calls.push(["set", channel]);
         },
-        boardHas: (_key: string, _channel: string | null) => false,
-        boardSnapshot: (_channel: string | null) => ({}),
-        boardEmit: (_name: string, _data: unknown, channel: string | null) => {
+        has: (_key: string, _channel: string | null) => false,
+        snapshot: (_channel: string | null) => ({}),
+        emit: (_name: string, _data: unknown, channel: string | null) => {
             calls.push(["emit", channel]);
         },
-        boardOnChange: (_key: string, _handler: unknown, channel: string | null) => {
+        onChange: (_key: string, _handler: unknown, channel: string | null) => {
             calls.push(["change", channel]);
             return 1;
         },
-        boardOnSignal: (_name: string, _handler: unknown, channel: string | null) => {
+        onSignal: (_name: string, _handler: unknown, channel: string | null) => {
             calls.push(["signal", channel]);
             return 2;
         },
-        boardUse: (_handler: unknown, channel: string | null, interceptor: boolean) => {
+        use: (_handler: unknown, channel: string | null, interceptor: boolean) => {
             calls.push(["use", channel, interceptor]);
             return 3;
         },
-        boardDrop: (channel: string | null) => {
+        drop: (channel: string | null) => {
             calls.push(["drop", channel]);
             return true;
         },
-        boardOff: (id: number) => {
+        off: (id: number) => {
             calls.push(["off", id]);
             return true;
         }
     };
 
     Object.defineProperty(globalThis, "__vjs_context", {
-        value: { host: { api: { ai: aiApi } } },
+        value: { host: { api: { board: boardApi } } },
         configurable: true
     });
 }
@@ -51,9 +51,9 @@ describe("board scope SDK", () => {
     test("encodes local, shared and membership lifetimes", () => {
         installContext();
 
-        const local = ai.board.local("npc:1");
-        const shared = ai.board.shared("village:oak");
-        const membership = ai.board.join("village:oak");
+        const local = board.local("npc:1");
+        const shared = board.shared("village:oak");
+        const membership = board.join("village:oak");
 
         local.set("activity", "wander");
         shared.emit("alarm", true);

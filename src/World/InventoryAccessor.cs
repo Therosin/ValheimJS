@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Jint;
 using Jint.Native;
 using Jint.Native.Object;
-using UnityEngine;
 using ValheimJS.Scripting.Binding;
 using ValheimJS.Scripting.Types;
 
@@ -18,53 +17,27 @@ internal interface IInventoryProvider
     Humanoid? Owner { get; }
     bool CanWrite { get; }
     bool CanEquip { get; }
+    bool BeginWrite(out string? reason);
     string? Save();
-}
-
-internal sealed class NpcInventoryProvider : IInventoryProvider
-{
-    private readonly string _plugin;
-    private readonly string _handle;
-
-    internal NpcInventoryProvider(string plugin, string handle)
-    {
-        _plugin = plugin;
-        _handle = handle;
-    }
-
-    private WorldObject? Object => WorldManager.Instance?.Resolve(_plugin, _handle);
-
-    public bool Available => Object?.Character != null;
-
-    public string Kind => "body";
-
-    public Inventory? Inventory => (Object?.Character as Humanoid)?.GetInventory();
-
-    public Humanoid? Owner => Object?.Character as Humanoid;
-
-    public bool CanWrite => Available;
-
-    public bool CanEquip => Available;
-
-    public string? Save()
-    {
-        var owner = Owner;
-        var zdo = WorldManager.Zdo(_handle);
-        if (owner == null || zdo == null) return "body-inactive";
-        VjsInventory.Save(owner, zdo);
-        return null;
-    }
+    void EndWrite();
 }
 
 internal sealed class ContainerInventoryProvider : IInventoryProvider
 {
-    private readonly string _handle;
+    private readonly string _requester;
     private ZDOID _id;
+    private ZNetView? _activeView;
 
-    internal ContainerInventoryProvider(string handle)
+    internal ContainerInventoryProvider(string handle, string requester = "world:container")
     {
-        _handle = handle;
+        _requester = requester;
         WorldManager.TryParseHandle(handle, out _id);
+    }
+
+    internal ContainerInventoryProvider(ZDOID id, string requester = "world:container")
+    {
+        _id = id;
+        _requester = requester;
     }
 
     private Container? Container
@@ -80,28 +53,52 @@ internal sealed class ContainerInventoryProvider : IInventoryProvider
 
     public string Kind => "container";
 
-    public Inventory? Inventory => Container?.GetInventory();
+    public Inventory? Inventory
+    {
+        get
+        {
+            var container = Container;
+            if (container == null)
+            {
+                return null;
+            }
+
+            WorldContainer.Load(container);
+            return container.GetInventory();
+        }
+    }
 
     public Humanoid? Owner => null;
 
-    public bool CanWrite => false;
+    public bool CanWrite => Available && WorldManager.Instance?.Authority == true;
 
     public bool CanEquip => false;
 
-    public string? Save() => "not-supported";
+    public bool BeginWrite(out string? reason) =>
+        WorldContainer.TryBeginWrite(Container, _requester, out _activeView, out reason);
+
+    public string? Save() =>
+        WorldContainer.Save(Container) ? null : "save-failed";
+
+    public void EndWrite()
+    {
+        var view = _activeView;
+        _activeView = null;
+        WorldContainer.EndWrite(view, _requester);
+    }
 }
 
 /// <summary>
-/// Generic inventory accessor returned by <c>npc.inventory</c> and <c>npc.container</c>.
+/// Generic inventory accessor returned by <c>world().container</c> and <c>npc.inventory</c>.
 /// The provider decides which verbs are legal: bodies own equipment, containers do not.
 /// </summary>
 [JsType("Inventory", Description = "A native inventory or container with query and mutation verbs.")]
-public sealed class NpcInventoryAccessor
+public sealed class InventoryAccessor
 {
     private readonly Engine _engine;
     private readonly IInventoryProvider _provider;
 
-    internal NpcInventoryAccessor(Engine engine, IInventoryProvider provider)
+    internal InventoryAccessor(Engine engine, IInventoryProvider provider)
     {
         _engine = engine;
         _provider = provider;
@@ -172,39 +169,55 @@ public sealed class NpcInventoryAccessor
     public JsValue Add(string prefab, double count = 1d, double quality = 0d)
     {
         if (!_provider.CanWrite) return Result(false, "not-supported");
-        var inventory = _provider.Inventory;
-        if (inventory == null) return Result(false, "no-inventory");
-        var requested = Math.Max(1, (int)Math.Round(count));
-        var added = VjsInventory.Add(inventory, prefab, requested, (int)Math.Round(quality));
-        var reason = _provider.Save();
-        if (added == 0) return Result(false, reason ?? "no-room", 0);
-        if (added < requested) return Result(false, reason ?? "partial", added);
-        return Result(reason == null, reason, added);
+        if (!_provider.BeginWrite(out var beginReason)) return Result(false, beginReason ?? "not-supported");
+        try
+        {
+            var inventory = _provider.Inventory;
+            if (inventory == null) return Result(false, "no-inventory");
+            var requested = Math.Max(1, (int)Math.Round(count));
+            var added = VjsInventory.Add(inventory, prefab, requested, (int)Math.Round(quality));
+            if (added == 0) return Result(false, "no-room", 0);
+            var reason = _provider.Save();
+            if (added < requested) return Result(false, reason ?? "partial", added);
+            return Result(reason == null, reason, added);
+        }
+        finally
+        {
+            _provider.EndWrite();
+        }
     }
 
     [JsReturns("ActionResult")]
     public JsValue Remove(JsValue selector, double count = 1d)
     {
         if (!_provider.CanWrite) return Result(false, "not-supported");
-        var inventory = _provider.Inventory;
-        if (inventory == null) return Result(false, "no-inventory");
-        var requested = Math.Max(1, (int)Math.Round(count));
-        var remaining = requested;
-        var removed = 0;
-        while (remaining > 0)
+        if (!_provider.BeginWrite(out var beginReason)) return Result(false, beginReason ?? "not-supported");
+        try
         {
-            var item = Resolve(selector);
-            if (item == null) break;
-            var taken = VjsInventory.Remove(inventory, item, remaining);
-            if (taken <= 0) break;
-            removed += taken;
-            remaining -= taken;
-        }
+            var inventory = _provider.Inventory;
+            if (inventory == null) return Result(false, "no-inventory");
+            var requested = Math.Max(1, (int)Math.Round(count));
+            var remaining = requested;
+            var removed = 0;
+            while (remaining > 0)
+            {
+                var item = Resolve(selector);
+                if (item == null) break;
+                var taken = VjsInventory.Remove(inventory, item, remaining);
+                if (taken <= 0) break;
+                removed += taken;
+                remaining -= taken;
+            }
 
-        var reason = _provider.Save();
-        if (removed == 0) return Result(false, reason ?? "no-item", 0);
-        if (removed < requested) return Result(false, reason ?? "partial", removed);
-        return Result(reason == null, reason, removed);
+            if (removed == 0) return Result(false, "no-item", 0);
+            var reason = _provider.Save();
+            if (removed < requested) return Result(false, reason ?? "partial", removed);
+            return Result(reason == null, reason, removed);
+        }
+        finally
+        {
+            _provider.EndWrite();
+        }
     }
 
     [JsReturns("ActionResult")]

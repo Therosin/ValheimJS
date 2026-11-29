@@ -125,75 +125,6 @@ internal static class AiProbe
                         setExtra: function (_ctx, value) { api.set(ctx.state.id, "extra", value); return api.state(ctx.state.id); },
                         cancel: function () { api.cancel(ctx.state.id); return api.status(ctx.state.id); },
                         reset: function () { api.reset(ctx.state.id, true); return api.status(ctx.state.id); },
-                        boardSet: function (_ctx, value) {
-                            api.boardSet("probe-key", value, null);
-                            return api.boardGet("probe-key", null);
-                        },
-                        boardChange: function () {
-                            var seen = [];
-                            var id = api.boardOnChange("", function (key, value, oldValue, channel) {
-                                seen.push(key + ":" + value + ":" + oldValue + ":" + channel);
-                            }, null);
-                            api.boardSet("watched", 3, null);
-                            api.boardOff(id);
-                            return seen;
-                        },
-                        boardSignal: function () {
-                            var seen = [];
-                            var id = api.boardOnSignal("", function (name, data, channel) {
-                                seen.push(name + ":" + data + ":" + channel);
-                            }, null);
-                            api.boardEmit("ping", 7, null);
-                            api.boardOff(id);
-                            return seen;
-                        },
-                        boardScopes: function () {
-                            var local = "@local/probe:scope";
-                            var shared = "@shared/probe:village";
-                            api.boardSet("scope-only", 5, local);
-                            api.boardSet("scope-only", 9, shared);
-                            var out = {
-                                local: api.boardGet("scope-only", local),
-                                shared: api.boardGet("scope-only", shared),
-                                root: api.boardGet("scope-only", null),
-                                localHas: api.boardHas("scope-only", local),
-                                sharedHas: api.boardHas("scope-only", shared),
-                                dropped: api.boardDrop(local),
-                                afterDrop: api.boardGet("scope-only", local),
-                                sharedKept: api.boardDrop(shared) === false
-                            };
-                            return out;
-                        },
-                        boardMiddleware: function () {
-                            var channel = "@local/probe:middleware";
-                            var changes = [];
-                            var watch = api.boardOnChange("", function (key, value) {
-                                changes.push(key + ":" + value);
-                            }, channel);
-                            var guard = api.boardUse(function (ctx) {
-                                if (ctx.isChange("blocked")) ctx.cancel();
-                                if (ctx.isChange("clamped")) ctx.replace(100);
-                                if (ctx.isChange("observed")) ctx.set("derived", ctx.value + 1);
-                            }, channel, true);
-                            var post = api.boardUse(function (ctx) {
-                                if (ctx.isChange("derived")) ctx.set("seen", true);
-                            }, channel, false);
-                            api.boardSet("blocked", true, channel);
-                            api.boardSet("clamped", 200, channel);
-                            api.boardSet("observed", 5, channel);
-                            var out = {
-                                blocked: api.boardHas("blocked", channel),
-                                clamped: api.boardGet("clamped", channel),
-                                derived: api.boardGet("derived", channel),
-                                seen: api.boardGet("seen", channel),
-                                changes: changes
-                            };
-                            api.boardOff(watch);
-                            api.boardOff(guard);
-                            api.boardOff(post);
-                            api.boardDrop(channel);
-                            return out;
-                        },
                         execs: function () { return ctx.state.execs; },
                         childTick: function () { return api.tick(ctx.state.childId, 0.1); },
                         sensesTick: function () { return api.tick(ctx.state.senseId, 0.1); },
@@ -315,34 +246,12 @@ internal static class AiProbe
                 var unloaded = host.DispatchTo("probe", "unload", "{}") ?? "null";
                 Assert(unloaded.Contains("\"removed\":true") && unloaded.Contains("does not exist"), "unload: " + unloaded);
 
-                var boardValue = host.DispatchTo("probe", "boardSet", "42") ?? "null";
-                Assert(boardValue == "42", "board set/get: " + boardValue);
-                var boardChange = host.DispatchTo("probe", "boardChange", "{}") ?? "null";
-                Assert(boardChange.Contains("watched:3:null"), "board change: " + boardChange);
-                var boardSignal = host.DispatchTo("probe", "boardSignal", "{}") ?? "null";
-                Assert(boardSignal.Contains("ping:7:null"), "board signal: " + boardSignal);
-
-                var boardScopes = host.DispatchTo("probe", "boardScopes", "{}") ?? "null";
-                Assert(boardScopes.Contains("\"local\":5") && boardScopes.Contains("\"shared\":9") &&
-                       boardScopes.Contains("\"root\":null") && boardScopes.Contains("\"dropped\":true") &&
-                       boardScopes.Contains("\"afterDrop\":null") && boardScopes.Contains("\"sharedKept\":true"),
-                    "board scopes: " + boardScopes);
-
-                var boardMiddleware = host.DispatchTo("probe", "boardMiddleware", "{}") ?? "null";
-                Assert(boardMiddleware.Contains("\"blocked\":false") &&
-                       boardMiddleware.Contains("\"clamped\":100") &&
-                       boardMiddleware.Contains("\"derived\":6") &&
-                       boardMiddleware.Contains("\"seen\":true") &&
-                       boardMiddleware.Contains("clamped:100") &&
-                       boardMiddleware.Contains("derived:6"),
-                    "board middleware: " + boardMiddleware);
-
                 host.Reload();
                 Assert(!host.HasErrors, "reload errors: " + string.Join(" | ", host.Errors));
                 var reloaded = host.DispatchTo("probe", "step", "{}") ?? "null";
                 Assert(reloaded.Contains("\"status\":\"running\""), "tick after reload: " + reloaded);
 
-                Console.WriteLine("PASS: ai binding compiles trees, bridges callbacks, scopes boards and exposes middleware");
+                Console.WriteLine("PASS: ai binding compiles trees and bridges callbacks");
                 return 0;
             }
             finally

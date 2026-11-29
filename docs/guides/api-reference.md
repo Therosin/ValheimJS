@@ -87,6 +87,7 @@ world.clientReady(): boolean                          // local player loaded; fa
 world.zdoCount(): number
 world.zdoAvailable(): boolean
 world.spawn(prefab: string, x: number, y: number, z: number): string | null
+world.createContainer(prefabName: string, x: number, y: number, z: number, name?: string | null): string | null
 world.destroy(handle: string): void
 world.alive(handle: string): boolean
 world.prefabs(query: string, limit: number): string[]   // limit 0 = all
@@ -96,6 +97,7 @@ world.setData(handle: string, key: string, value: string): void
 world.idOf(handle: string): string | null               // stable ZDO id for a spawn handle
 world.charactersNear(x, y, z, radius, limit): WorldCharacter[]
 world.containersNear(x, y, z, radius, limit): WorldContainer[]
+world.container(target: string): Inventory              // session handle or durable ZDO id
 ```
 
 `spawn` instantiates an **existing** networked prefab and returns a session handle. It requires
@@ -119,7 +121,12 @@ persist when you need to find the object again after a restart.
 returns everything. Characters include stable ids, prefab, name, position, distance, health, and
 `isPlayer`/`isDead`/`isTamed`; containers include id, prefab, position, slot count and item count.
 They scan live instances, so treat them as occasional queries (discovery, diagnostics, AI
-groundwork), not per-tick work. Mutating contents or stats is not exposed here yet.
+groundwork), not per-tick work. `world().createContainer(prefabName, x, y, z, name?)` creates a
+managed container from an existing networked container prefab and returns a session-scoped handle;
+use `world().idOf(handle)` when you need a durable ZDO id (`user:counter`) across restarts.
+`world().container(target)` accepts either a session handle owned by this plugin or a durable ZDO id
+and returns the shared `Inventory` facade, supporting reads on either side and `add`/`remove` writes
+on the server authority (equipment verbs remain `not-supported`).
 
 ```ts
 interface WorldCharacter {
@@ -189,7 +196,7 @@ npc.canCraft(entity, recipe): CraftCheck
 npc.craft(entity, recipe): CraftResult
 npc.stats(entity): NpcStats | null
 npc.inventory(entity): Inventory               // owned NPC body inventory
-npc.container(handle): Inventory               // world container inventory
+npc.container(handle): Inventory               // delegates to world().container(handle)
 npc.memory(entity): Record<string, unknown>     // durable plugin-owned memory
 npc.setMemory(entity, value): boolean
 npc.reserve(handle, owner, ttlMs?): boolean
@@ -219,8 +226,10 @@ removeState(key): boolean;
 stateKeys(): string[];
 ```
 
-`npc.inventory(entity)` and `npc.container(handle)` return the same `Inventory` facade. Body
-inventories allow query/mutation/equipment verbs; world containers are read-only. The humanoid NPC
+`npc.inventory(entity)` and `world().container(target)` (also aliased as `npc.container(handle)`)
+return the same `Inventory` facade. Body inventories allow query/mutation/equipment verbs; world
+containers support query and `add`/`remove` mutations on the server authority, while equipment verbs
+report `not-supported`. The humanoid NPC
 also exposes a native vanilla `InventoryGui` container to nearby players; that UI is not a plugin
 panel and is not controlled through this API. `npc.stats(entity)` returns food slots, stamina,
 health and status effects.
@@ -418,18 +427,18 @@ instantiate per entity; instances keep independent state.
 `ai.debug(true)` enables a host trace for this plugin. It logs the tree filename, node entry/exit,
 actions, conditions and imported `use` trees at the plugin's log destination. Off by default.
 
-### Reactive blackboard
+## `board`
 
-Each plugin owns a local `Blackboard`; `local(name)` gives one entity/behaviour its own scope.
-`shared(name)` resolves the same world-shared channel in every plugin; `join(name)` adds a
+Each plugin owns a local `Blackboard`; `board.local(name)` gives one entity/behaviour its own scope.
+`board.shared(name)` resolves the same world-shared channel in every plugin; `board.join(name)` adds a
 disposable membership that owns its subscriptions. A scope has independent state and events:
 
 ```ts
-const local = ai.board.local(`npc:${entity.id}`);
+const local = board.local(`npc:${entity.id}`);
 local.set("activity", "wander");
 local.emit("activity:start", { activity: "wander" });
 
-const village = ai.board.join("village:oakwood");
+const village = board.join("village:oakwood");
 village.onSignal("threat:seen", (_name, threat) => local.emit("heard:threat", threat));
 village.emit("villager:online", { id: entity.id });
 
@@ -465,7 +474,7 @@ The context exposes `kind`, `key`, `value`, `oldValue`, `channel`, `scope`, `isC
 interceptor is running. Use `ctx.set`/`ctx.emit` to request follow-up operations; they run after
 the current operation commits.
 
-The flat `ai.board.get/set/has/snapshot/emit/onChange/onSignal/off` methods remain available for
+The flat `board.get/set/has/snapshot/emit/onChange/onSignal/off` methods remain available for
 low-level access; `@local/<name>` and `@shared/<name>` are the encoded scope forms.
 
 ```ts

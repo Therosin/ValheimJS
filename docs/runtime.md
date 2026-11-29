@@ -25,7 +25,7 @@ client branch; session authority is checked live. See [Process branches](guides/
 | World simulation registry, lifecycle, ZDO writes and ownership retention | `World/WorldManager.cs`, `World/WorldOwnership.cs` | `npc` binding; future world kinds |
 | Relevance subscriptions and control messages | `World/WorldRelevancy.cs`, `World/WorldMessages.cs`, `World/WorldManager.cs` | Clients receive relevance diffs on `valheimjs:world` |
 | Native NPC body, BaseAI movement and state adapter | `World/Npc/NpcPrefabs.cs`, `World/Npc/VjsNpcAI.cs`, `World/Npc/NpcBehavior.cs` | `npc` binding and `ValheimBaseNPC` |
-| Vanilla NPC inventory UI and server-authoritative mirror | `World/Npc/NpcInventoryUi.cs`, `World/Npc/NpcInventoryContainerPatches.cs`, `World/Npc/VjsInventory.cs` | Native `InventoryGui` interaction; no JS panel |
+| Vanilla NPC inventory UI and server-authoritative mirror | `World/Npc/NpcInventoryUi.cs`, `World/Npc/NpcInventoryContainerPatches.cs`, `World/VjsInventory.cs` | Native `InventoryGui` interaction; no JS panel |
 | Native cooking/fire interaction adapters | `AI/Extensions/CookingStation.cs`, `AI/Extensions/Fireplace.cs`, `AI/Extensions/NativeInteractions.cs` | `cook`/`addFuel` verbs, `inputs`/`state`, board events |
 | Native plan execution, planner selection and utility policy | `Planning/PlanHost.cs`, `Planning/PlannerHost.cs`, `Planning/UtilityHost.cs`, `Planning/UtilityMath.cs` | `ctx.run`/`PlanHandle`, `Planner`, `UtilityAI`; `planning` binding |
 | Declarative YAML panels and flat host UI | `Core/Ui/UiCompiler.cs`, `Bindings/UiBindings.cs`, `UI/`, `Core/ValheimJsHost.cs` | `ui` binding and SDK `ui` facade |
@@ -33,7 +33,8 @@ client branch; session authority is checked live. See [Process branches](guides/
 | World-space line/mesh drawing and server replication | `Debugging/WorldDraw.cs`, `Bindings/DrawBindings.cs` | `draw` binding and SDK `draw` |
 | Private command submission/replies over `valheimjs:commands` | `Networking/CommandService.cs`, `Hooks/CommandInputHook.cs` | `!` input and private `Commands` lines |
 | Script engine, branch components, dependency order, contexts and timers | `Scripting/` | Plugin descriptors and host API |
-| YAML behaviour engine, perception bridge and reactive blackboard | `AI/BehaviourTree.cs`, `AI/AiSenses.cs`, `AI/ReactiveBlackboard.cs` | `ai` binding and SDK `ai` facade |
+| YAML behaviour engine and perception bridge | `AI/BehaviourTree.cs`, `AI/AiSenses.cs` | `ai` binding and SDK `ai` facade |
+| Reactive blackboard, channels, signals and middleware | `Utils/ReactiveBlackboard.cs`, `Bindings/BoardBindings.cs` | `board` binding and SDK `board` facade |
 | Native values, cadence, scoped registries and JS classes | `Scripting/Binding/` (`JsPayload`, `Ticker`, `ScopedBindings`, `JsCallback`), `Scripting/Types/` (`JsTypeRegistry`) | `ReturnKind.Native`, `[JsType]` classes, all bindings |
 | Atomic per-document persistence | `Storage/DocumentDatabase.cs` | Plugin document store and host service stores |
 | Read-only shipped plugin files and templates | `Bindings/AssetBindings.cs` | `assets` binding and `importText`/`importYaml`/`importToml` |
