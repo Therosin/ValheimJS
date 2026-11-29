@@ -21,7 +21,7 @@ internal sealed class WorldManager : IDisposable
     private readonly Core.Networking _network;
     private readonly NetworkScope _scope;
     private readonly NetworkChannel _channel;
-    private readonly NpcOwnership _npcOwnership;
+    private readonly ZdoOwnership _zdoOwnership;
     private readonly Dictionary<string, WorldObject> _objects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorldKind> _kinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorldObject> _subscribed = new(StringComparer.Ordinal);
@@ -64,7 +64,7 @@ internal sealed class WorldManager : IDisposable
         _channel.OnJson("entity", OnEntity);
         _channel.HandleJson("sync", HandleSync);
         _channel.HandleJson("ready", HandleReady);
-        _npcOwnership = new NpcOwnership(networking, _scope);
+        _zdoOwnership = new ZdoOwnership(networking, _scope, IsPeerConnected);
         Instance = this;
     }
 
@@ -396,7 +396,7 @@ internal sealed class WorldManager : IDisposable
                     continue;
                 }
 
-                if (!NpcOwnership.CanRebalanceTo(zdo, peer.m_uid)) continue;
+                if (!ZdoOwnership.CanRebalanceTo(zdo, peer.m_uid)) continue;
                 zdo.SetOwner(peer.m_uid);
             }
         }
@@ -418,6 +418,8 @@ internal sealed class WorldManager : IDisposable
         var peer = net.GetPeer(uid);
         return peer != null && ZNetScene.InActiveArea(point, peer.GetRefPos());
     }
+
+    private static bool IsPeerConnected(long uid) => ZNet.instance?.GetPeer(uid) != null;
 
     internal string? StateGet(string plugin, string handle, string key)
     {
@@ -584,7 +586,7 @@ internal sealed class WorldManager : IDisposable
         _kinds.Clear();
         NpcBoards.Clear();
         _peerSets.Clear();
-        _npcOwnership.Dispose();
+        _zdoOwnership.Dispose();
         _scope.Dispose();
         if (ReferenceEquals(Instance, this))
         {
@@ -600,7 +602,7 @@ internal sealed class WorldManager : IDisposable
         }
 
         SyncReference();
-        _npcOwnership.Tick();
+        _zdoOwnership.Tick();
         var now = Time.realtimeSinceStartup;
         if (now >= _nextCleanup)
         {

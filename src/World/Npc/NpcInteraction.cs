@@ -93,7 +93,6 @@ internal sealed class NpcInteractOptions
 internal static class NpcInteraction
 {
     private const float Range = 3.5f;
-    private static readonly MethodInfo? LoadContainer = typeof(Container).GetMethod("Load", BindingFlags.Instance | BindingFlags.NonPublic);
 
     internal static NpcAffordances Inspect(WorldObject obj, string handle)
     {
@@ -362,55 +361,55 @@ internal static class NpcInteraction
             return NpcInteractionResult.Fail("no-access", verb);
         }
 
-        var view = container.GetComponent<ZNetView>();
         var requester = obj.Handle + ":" + verb;
-        if (!NpcOwnership.TryAcquire(view, requester, out var ownershipReason))
+        if (!WorldContainer.TryBeginWrite(container, requester, out var view, out var beginReason))
         {
-            return NpcInteractionResult.Fail(ownershipReason, verb);
+            return NpcInteractionResult.Fail(beginReason ?? "not-loaded", verb);
         }
         try
         {
-            if (container.IsInUse() || view!.GetZDO().GetInt(ZDOVars.s_inUse, 0) != 0)
-                return NpcInteractionResult.Fail("in-use", verb);
+            var npcInventory = humanoid.GetInventory();
+            var containerInventory = container.GetInventory();
+            if (npcInventory == null || containerInventory == null)
+            {
+                return NpcInteractionResult.Fail("not-loaded", verb);
+            }
 
-            // The previous owner force-sends its ZDO before handover. Refresh the local
-            // inventory from that ZDO before making any changes.
-            if (LoadContainer == null) return NpcInteractionResult.Fail("not-supported", verb);
-            try { LoadContainer.Invoke(container, null); }
-            catch { return NpcInteractionResult.Fail("not-loaded", verb); }
+            var from = store ? npcInventory : containerInventory;
+            var to = store ? containerInventory : npcInventory;
+            var item = VjsInventory.Resolve(from, options.Prefab, options.Name, options.X, options.Y);
+            if (item == null)
+            {
+                return NpcInteractionResult.Fail("no-item", verb);
+            }
 
-        var npcInventory = humanoid.GetInventory();
-        var containerInventory = container.GetInventory();
-        if (npcInventory == null || containerInventory == null)
-        {
-            return NpcInteractionResult.Fail("not-loaded", verb);
-        }
+            var fromSnapshot = VjsInventory.Encode(from);
+            var toSnapshot = VjsInventory.Encode(to);
+            var count = Mathf.Clamp(options.Count, 1, item.m_stack);
+            var data = item.Clone();
+            data.m_stack = count;
+            if (!from.RemoveItem(item, count))
+            {
+                return NpcInteractionResult.Fail("no-item", verb);
+            }
 
-        var from = store ? npcInventory : containerInventory;
-        var to = store ? containerInventory : npcInventory;
-        var item = VjsInventory.Resolve(from, options.Prefab, options.Name, options.X, options.Y);
-        if (item == null)
-        {
-            return NpcInteractionResult.Fail("no-item", verb);
-        }
+            if (!to.AddItem(data))
+            {
+                var rolledBack = VjsInventory.TryDecode(from, fromSnapshot, out _) &&
+                                 VjsInventory.TryDecode(to, toSnapshot, out _);
+                return NpcInteractionResult.Fail(rolledBack ? "no-room" : "save-uncertain", verb);
+            }
 
-        var count = Mathf.Clamp(options.Count, 1, item.m_stack);
-        var data = item.Clone();
-        data.m_stack = count;
-        if (!from.RemoveItem(item, count))
-        {
-            return NpcInteractionResult.Fail("no-item", verb);
-        }
-
-        if (!to.AddItem(data))
-        {
-            from.AddItem(data);
-            return NpcInteractionResult.Fail("no-room", verb);
-        }
+            if (!WorldContainer.Save(container))
+            {
+                var rolledBack = VjsInventory.TryDecode(from, fromSnapshot, out _) &&
+                                 VjsInventory.TryDecode(to, toSnapshot, out _);
+                return NpcInteractionResult.Fail(rolledBack ? "save-failed" : "save-uncertain", verb);
+            }
 
             return new NpcInteractionResult { Ok = true, Verb = verb, Count = count };
         }
-        finally { NpcOwnership.Release(view, requester); }
+        finally { WorldContainer.EndWrite(view, requester); }
     }
 
     private static NpcInteractionResult Harvest(WorldObject obj, GameObject instance, Humanoid? humanoid, string verb)

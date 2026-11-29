@@ -1,6 +1,7 @@
 import {
     ai,
     authorityHandler,
+    board,
     definePlugin,
     log,
     npc,
@@ -174,8 +175,8 @@ function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean, p
             this.runtime?.dispose();
             this.closeBoard();
 
-            const local = ai.board.local(`npc:${view.id}`);
-            const village = ai.board.join("village:life-demo");
+            const local = board.local(`npc:${view.id}`);
+            const village = board.join("village:life-demo");
             const offThreat = local.onSignal("threat:seen", (_name, data) => {
                 if (!data || typeof data !== "object") return;
                 village.emit("threat:seen", { sourceId: view.id, threat: data });

@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Jint.Native;
 using UnityEngine;
 using ValheimJS.Core;
 using ValheimJS.Scripting.Binding;
+using ValheimJS.Scripting.Types;
 using ValheimJS.World;
 using Object = UnityEngine.Object;
 
@@ -30,9 +32,17 @@ internal sealed class WorldBindings : JsBindings
         BindingFlags.Instance | BindingFlags.NonPublic);
 
     private readonly SpawnHandleTable<ZDOID> _handles = new();
+    private JsTypeRegistry? _types;
+    private JsNativeType? _inventoryType;
 
     public WorldBindings(JsBindingContext context) : base(context)
     {
+    }
+
+    public override void Install(JsTypeRegistry types)
+    {
+        _types = types;
+        _inventoryType = types.Find("Inventory") ?? types.Register<InventoryAccessor>();
     }
 
     [JsBinding(Description = "True when the native world scene and object table are ready.")]
@@ -104,6 +114,34 @@ internal sealed class WorldBindings : JsBindings
 
         var handle = _handles.Add(plugin, view.GetZDO().m_uid);
 
+        if (_handles.Count == 1024)
+        {
+            LogWarn("1024 live spawn handles; plugins should destroy what they create");
+        }
+
+        return handle;
+    }
+
+    [JsBinding(Scoped = true, Returns = "string | null",
+        Description = "Creates a managed container from an existing networked container prefab on the world authority; returns a session handle or null.")]
+    public string? CreateContainer(string plugin, string prefabName, float x, float y, float z, [JsNullable] string? name)
+    {
+        if (!RequireAuthority(plugin, "createContainer"))
+        {
+            return null;
+        }
+
+        if (!WorldContainerFactory.TryCreate(plugin, prefabName, x, y, z, name, out var id, out var error))
+        {
+            if (!string.IsNullOrEmpty(error))
+            {
+                LogWarn(error!);
+            }
+
+            return null;
+        }
+
+        var handle = _handles.Add(plugin, id);
         if (_handles.Count == 1024)
         {
             LogWarn("1024 live spawn handles; plugins should destroy what they create");
@@ -342,6 +380,32 @@ internal sealed class WorldBindings : JsBindings
         }
 
         return JsPayload.Array(Engine, items);
+    }
+
+    [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "Inventory",
+        Description = "Generic inventory accessor for a world container by managed session handle or durable ZDO id.")]
+    public JsValue Container(string plugin, string target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            throw new InvalidOperationException("world.container: a managed handle or ZDO id is required");
+        }
+
+        var lookup = _handles.Resolve(plugin, target, out var id);
+        if (lookup == HandleLookup.Foreign)
+        {
+            WarnLookup(plugin, "container", target, lookup);
+            throw new InvalidOperationException($"world.container: handle '{target}' belongs to another plugin");
+        }
+
+        if (lookup != HandleLookup.Ok && !WorldManager.TryParseHandle(target, out id))
+        {
+            throw new InvalidOperationException("world.container: a managed handle or ZDO id is required");
+        }
+
+        return _inventoryType != null && _types != null
+            ? _types.Instance(_inventoryType, new InventoryAccessor(Engine, new ContainerInventoryProvider(id, $"world:{plugin}")))
+            : JsValue.Null;
     }
 
     private static string? PrefabName(ZDO? zdo, GameObject instance)

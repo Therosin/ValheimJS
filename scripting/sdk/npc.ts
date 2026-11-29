@@ -146,7 +146,7 @@ export const npc = {
     inventory(entity: ValheimBaseNPC): Inventory {
         return context().host.api.npc.inventory(entity);
     },
-    /** Generic inventory accessor for a world container by ZDO handle. */
+    /** Generic inventory accessor for a world container by durable ZDO id (`user:counter`). */
     container(handle: string): Inventory {
         return context().host.api.npc.container(handle);
     },

@@ -291,3 +291,23 @@ tasks:
   logs:client:
     desc: Follow the client log
     cmd: '{{.ps}} -NoProfile -Command "Get-Content ''{{.BEPINEX_PATH}}/LogOutput.log'' -Wait -Tail 40"'
+
+  docs:install:
+    desc: Install VitePress documentation dependencies
+    dir: docs
+    cmd: npm ci
+
+  docs:dev:
+    desc: Start the VitePress documentation dev server
+    dir: docs
+    cmd: npm run dev
+
+  docs:build:
+    desc: Build the static VitePress documentation site
+    dir: docs
+    cmd: npm run build
+
+  docs:preview:
+    desc: Preview the built VitePress documentation site
+    dir: docs
+    cmd: npm run preview

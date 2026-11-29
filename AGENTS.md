@@ -35,7 +35,7 @@ use the configured Task value rather than inventing one.
 writer · `src/Bindings` game API classes (`[JsBinder]`) grouped as `game`, `world`, `net`, `input`,
 `fs`, `db` · `src/Core` bridge seam, identity helpers, registries · `src/Hooks` capture points ·
 `src/Utils` RPC bus, JSON helpers · `scripting/sdk` generated types + thin facades · `scripting/lib`
-optional imported libraries · `docs/guides` modder docs · `harness/` host without Unity.
+optional imported libraries · `docs/` VitePress docsite (`guide/`, `npc/`, `api/`, `runtime/`) · `harness/` host without Unity.
 
 ## Rules
 

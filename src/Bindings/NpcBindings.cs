@@ -449,7 +449,7 @@ internal sealed class NpcBindings : JsBindings
     public override void Install(JsTypeRegistry types)
     {
         _types = types;
-        _inventoryType = types.Register<NpcInventoryAccessor>();
+        _inventoryType = types.Find("Inventory") ?? types.Register<InventoryAccessor>();
         _npcType = types.Register<BaseNPC>(arguments =>
         {
             var handle = arguments.Length > 0 ? arguments[0].ToString() : string.Empty;
@@ -483,12 +483,12 @@ internal sealed class NpcBindings : JsBindings
         }
 
         return _inventoryType != null && _types != null
-            ? _types.Instance(_inventoryType, new NpcInventoryAccessor(Engine, new NpcInventoryProvider(plugin, handle)))
+            ? _types.Instance(_inventoryType, new InventoryAccessor(Engine, new NpcInventoryProvider(plugin, handle)))
             : JsValue.Null;
     }
 
     [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "Inventory",
-        Description = "Generic inventory accessor for a world container.")]
+        Description = "Generic inventory accessor for a world container by durable ZDO id (`user:counter`).")]
     public JsValue Container(string plugin, string handle)
     {
         if (string.IsNullOrWhiteSpace(handle) || !WorldManager.TryParseHandle(handle, out _))
@@ -497,7 +497,7 @@ internal sealed class NpcBindings : JsBindings
         }
 
         return _inventoryType != null && _types != null
-            ? _types.Instance(_inventoryType, new NpcInventoryAccessor(Engine, new ContainerInventoryProvider(handle)))
+            ? _types.Instance(_inventoryType, new InventoryAccessor(Engine, new ContainerInventoryProvider(handle, $"npc:{plugin}")))
             : JsValue.Null;
     }
 
