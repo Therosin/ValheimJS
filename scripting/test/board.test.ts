@@ -1,18 +1,27 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { board } from "../sdk/board";
+import { board } from "../sdk";
 
 const calls: Array<[string, ...unknown[]]> = [];
 
 function installContext(): void {
     const boardApi = {
-        get: (_key: string, _channel: string | null) => null,
+        get: (key: string, channel: string | null) => {
+            calls.push(["get", key, channel]);
+            return key === "muted" ? false : null;
+        },
         set: (_key: string, _value: unknown, channel: string | null) => {
             calls.push(["set", channel]);
         },
-        has: (_key: string, _channel: string | null) => false,
-        snapshot: (_channel: string | null) => ({}),
-        emit: (_name: string, _data: unknown, channel: string | null) => {
-            calls.push(["emit", channel]);
+        has: (key: string, channel: string | null) => {
+            calls.push(["has", key, channel]);
+            return key === "muted";
+        },
+        snapshot: (channel: string | null) => {
+            calls.push(["snapshot", channel]);
+            return { muted: false };
+        },
+        emit: (_name: string, data: unknown, channel: string | null) => {
+            calls.push(["emit", channel, data]);
         },
         onChange: (_key: string, _handler: unknown, channel: string | null) => {
             calls.push(["change", channel]);
@@ -58,7 +67,7 @@ describe("board scope SDK", () => {
         local.set("activity", "wander");
         shared.emit("alarm", true);
         expect(calls).toContainEqual(["set", "@local/npc:1"]);
-        expect(calls).toContainEqual(["emit", "@shared/village:oak"]);
+        expect(calls).toContainEqual(["emit", "@shared/village:oak", true]);
 
         membership.onChange("", () => {});
         membership.onSignal("alarm", () => {});
@@ -97,6 +106,58 @@ describe("board scope SDK", () => {
         expect(() => membership.onSignal("a", () => {})).toThrow("disposed");
         expect(() => membership.use(() => {})).toThrow("disposed");
         expect(() => membership.intercept(() => {})).toThrow("disposed");
+        expect(() => membership.get("x")).toThrow("disposed");
+        expect(() => membership.has("x")).toThrow("disposed");
+        expect(() => membership.set("x", 1)).toThrow("disposed");
+        expect(() => membership.emit("alarm")).toThrow("disposed");
         expect(calls.length).toBe(beforeCount);
+    });
+
+    test("normalizes scope names without crossing local and shared roots", () => {
+        installContext();
+        const localRoot = board.local("   ");
+        const sharedRoot = board.shared();
+
+        expect(localRoot.name).toBeNull();
+        expect(localRoot.get("missing")).toBeNull();
+        expect(sharedRoot.get<boolean>("muted")).toBe(false);
+        expect(board.local("  oak ").has("muted")).toBe(true);
+        expect(board.shared(" oak  ").snapshot()).toEqual({ muted: false });
+        expect(board.get("muted")).toBe(false);
+        expect(localRoot.release()).toBe(false);
+        expect(sharedRoot.release()).toBe(false);
+        expect(() => board.join("  ")).toThrow("named scope");
+        expect(calls).toEqual([
+            ["get", "missing", "@local"],
+            ["get", "muted", "@shared"],
+            ["has", "muted", "@local/oak"],
+            ["snapshot", "@shared/oak"],
+            ["get", "muted", null]
+        ]);
+    });
+
+    test("shared membership owns middleware and preserves signal payloads", () => {
+        installContext();
+        const membership = board.join(" oak ");
+        const observer = membership.use(() => {});
+
+        expect(membership.name).toBe("oak");
+        expect(membership.get("muted")).toBe(false);
+        expect(membership.has("muted")).toBe(true);
+        membership.emit("alarm", 0);
+        membership.emit("clear");
+        membership.unregister();
+        observer.unregister();
+        membership.dispose();
+
+        expect(observer.closed).toBe(true);
+        expect(calls).toEqual([
+            ["use", "@shared/oak", false],
+            ["get", "muted", "@shared/oak"],
+            ["has", "muted", "@shared/oak"],
+            ["emit", "@shared/oak", 0],
+            ["emit", "@shared/oak", null],
+            ["off", 3]
+        ]);
     });
 });

@@ -11,6 +11,7 @@ internal static class NpcOwnershipProbe
         CheckCancelledLateGrantAndRevisionFence();
         CheckTechnicalOwnershipSeparationAndNpcWardPolicy();
         CheckWorldContainerWriteTransactions();
+        CheckFailedContainerLoadReleasesWriteLease();
         CheckExpiryRevisionAndStaleObserve();
         CheckDisconnectedPeerRetirementAndReplyCacheRetirement();
     }
@@ -212,6 +213,35 @@ internal static class NpcOwnershipProbe
         PumpFor(network);
         Assert(ZdoOwnership.CanRebalanceTo(claimZdo, 2), "Rebalance must succeed after revision 4 is observed");
         PrivateArea.Clear();
+    }
+
+    private static void CheckFailedContainerLoadReleasesWriteLease()
+    {
+        UnityEngine.Time.realtimeSinceStartup = 0;
+        ZDOMan.instance = new ZDOMan();
+        WorldManager.Instance = new WorldManager { Authority = true };
+        using var network = new Networking(new FakeTransport());
+        using var scope = network.OpenScope();
+        using var ownership = new ZdoOwnership(network, scope);
+
+        var zdo = new ZDO { m_uid = new ZDOID(5, 14), Owner = 1, DataRevision = 3 };
+        ZDOMan.instance.Objects[zdo.m_uid.ToString()] = zdo;
+        var view = new ZNetView { Data = zdo };
+        var container = new Container { m_rootObjectOverride = view, ThrowOnLoad = true };
+
+        Assert(!WorldContainer.TryBeginWrite(container, "world:first", out var activeView, out var reason),
+            "a failed Load must refuse the write");
+        Assert(activeView == null && reason == "not-loaded" && container.LoadCount == 1,
+            "a failed Load must clear the active view and report not-loaded");
+        Assert(container.SaveCount == 0 && zdo.DataRevision == 3,
+            "a failed Load must leave the stored revision unchanged");
+
+        container.ThrowOnLoad = false;
+        Assert(WorldContainer.TryBeginWrite(container, "world:second", out activeView, out reason),
+            "a different requester must be able to retry without waiting for the failed write lease");
+        Assert(ReferenceEquals(activeView, view) && reason == null && container.LoadCount == 2,
+            "the retry must load through the root view override");
+        WorldContainer.EndWrite(activeView, "world:second");
     }
 
     private static void CheckExpiryRevisionAndStaleObserve()
