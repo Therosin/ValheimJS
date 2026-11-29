@@ -489,6 +489,7 @@ public sealed class Blackboard : BlackboardScope
 
     private void Process(BlackboardOperation operation)
     {
+        operation.RefreshOldValue();
         var scope = operation.Scope;
 
         // The root is the only privileged middleware scope.
@@ -851,7 +852,7 @@ internal sealed class BlackboardOperation
     internal BlackboardOperationKind Kind { get; }
     internal string Key { get; }
     internal object? Value { get; set; }
-    internal object? OldValue { get; }
+    internal object? OldValue { get; private set; }
     internal bool Cancelled { get; set; }
 
     internal BlackboardOperation(
@@ -864,13 +865,18 @@ internal sealed class BlackboardOperation
         Kind = kind;
         Key = key;
         Value = value;
+        RefreshOldValue();
+    }
 
-        object? previous = null;
-        if (kind == BlackboardOperationKind.Change)
+    internal void RefreshOldValue()
+    {
+        if (Kind != BlackboardOperationKind.Change)
         {
-            scope.TryGetRaw(key, out previous);
-            OldValue = previous;
+            return;
         }
+
+        Scope.TryGetRaw(Key, out var previous);
+        OldValue = previous;
     }
 }
 

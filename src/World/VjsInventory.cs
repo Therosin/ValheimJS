@@ -265,11 +265,15 @@ internal static class VjsInventory
             if (data.m_shared.m_maxDurability > 0f) data.m_durability = data.m_shared.m_maxDurability;
 
             var before = CountHash(inventory, hash);
-            if (!inventory.AddItem(data)) break;
+            var accepted = inventory.AddItem(data);
             var gained = CountHash(inventory, hash) - before;
-            if (gained <= 0) break;
-            added += gained;
-            remaining -= gained;
+            if (gained > 0)
+            {
+                added += gained;
+                remaining -= gained;
+            }
+
+            if (!accepted || gained <= 0) break;
         }
 
         return added;

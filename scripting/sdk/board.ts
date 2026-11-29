@@ -190,25 +190,29 @@ export class BoardMembership {
     }
 
     onChange(key: string, handler: BlackboardChangeHandler): BoardSubscription {
+        this.requireOpen();
         return this.track(this.scope.onChange(key, handler));
     }
 
     onSignal(name: string, handler: BlackboardSignalHandler): BoardSubscription {
+        this.requireOpen();
         return this.track(this.scope.onSignal(name, handler));
     }
 
     use(handler: BoardMiddlewareHandler): BoardSubscription {
+        this.requireOpen();
         return this.track(this.scope.use(handler));
     }
 
     intercept(handler: BoardMiddlewareHandler): BoardSubscription {
+        this.requireOpen();
         return this.track(this.scope.intercept(handler));
     }
 
     dispose(): void {
         if (this.closed) return;
         this.closed = true;
-        for (const subscription of this.subscriptions) subscription.dispose();
+        for (const subscription of [...this.subscriptions]) subscription.dispose();
         this.subscriptions.clear();
     }
 
@@ -219,8 +223,12 @@ export class BoardMembership {
 
     private track(subscription: BoardSubscription): BoardSubscription {
         this.requireOpen();
-        this.subscriptions.add(subscription);
-        return subscription;
+        const tracked = new BoardSubscription(() => {
+            this.subscriptions.delete(tracked);
+            subscription.dispose();
+        });
+        this.subscriptions.add(tracked);
+        return tracked;
     }
 
     private requireOpen(): void {

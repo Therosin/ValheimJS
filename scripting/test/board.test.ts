@@ -79,4 +79,24 @@ describe("board scope SDK", () => {
         expect(calls).toContainEqual(["drop", "@local/npc:1"]);
         expect(shared.release()).toBe(false);
     });
+
+    test("disposed membership throws before registering and individual dispose prunes tracked handles", () => {
+        installContext();
+
+        const membership = board.join("village:oak");
+        const sub = membership.onChange("x", () => {});
+        sub.dispose();
+        expect(sub.closed).toBe(true);
+
+        membership.dispose();
+        // Individually disposed subscription was pruned, so membership.dispose() did not call off() again.
+        expect(calls.filter(call => call[0] === "off")).toEqual([["off", 1]]);
+
+        const beforeCount = calls.length;
+        expect(() => membership.onChange("a", () => {})).toThrow("disposed");
+        expect(() => membership.onSignal("a", () => {})).toThrow("disposed");
+        expect(() => membership.use(() => {})).toThrow("disposed");
+        expect(() => membership.intercept(() => {})).toThrow("disposed");
+        expect(calls.length).toBe(beforeCount);
+    });
 });

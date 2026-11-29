@@ -27,6 +27,7 @@ internal sealed class ContainerInventoryProvider : IInventoryProvider
     private readonly string _requester;
     private ZDOID _id;
     private ZNetView? _activeView;
+    private Inventory? _activeInventory;
 
     internal ContainerInventoryProvider(string handle, string requester = "world:container")
     {
@@ -57,13 +58,17 @@ internal sealed class ContainerInventoryProvider : IInventoryProvider
     {
         get
         {
+            if (_activeInventory != null)
+            {
+                return _activeInventory;
+            }
+
             var container = Container;
-            if (container == null)
+            if (container == null || !WorldContainer.Load(container))
             {
                 return null;
             }
 
-            WorldContainer.Load(container);
             return container.GetInventory();
         }
     }
@@ -74,14 +79,32 @@ internal sealed class ContainerInventoryProvider : IInventoryProvider
 
     public bool CanEquip => false;
 
-    public bool BeginWrite(out string? reason) =>
-        WorldContainer.TryBeginWrite(Container, _requester, out _activeView, out reason);
+    public bool BeginWrite(out string? reason)
+    {
+        var container = Container;
+        if (!WorldContainer.TryBeginWrite(container, _requester, out _activeView, out reason))
+        {
+            _activeInventory = null;
+            return false;
+        }
+
+        _activeInventory = container?.GetInventory();
+        if (_activeInventory == null)
+        {
+            EndWrite();
+            reason = "no-inventory";
+            return false;
+        }
+
+        return true;
+    }
 
     public string? Save() =>
         WorldContainer.Save(Container) ? null : "save-failed";
 
     public void EndWrite()
     {
+        _activeInventory = null;
         var view = _activeView;
         _activeView = null;
         WorldContainer.EndWrite(view, _requester);

@@ -131,60 +131,17 @@ internal sealed class WorldBindings : JsBindings
             return null;
         }
 
-        var scene = ZNetScene.instance;
-        if (scene == null || string.IsNullOrWhiteSpace(prefabName))
+        if (!WorldContainerFactory.TryCreate(plugin, prefabName, x, y, z, name, out var id, out var error))
         {
-            return null;
-        }
-
-        var prefab = scene.GetPrefab(prefabName);
-        if (prefab == null)
-        {
-            LogWarn($"unknown prefab '{prefabName}'");
-            return null;
-        }
-
-        if (prefab.GetComponent<Container>() == null)
-        {
-            LogWarn($"'{prefabName}' has no Container component; refusing to create non-container object");
-            return null;
-        }
-
-        var instance = Object.Instantiate(prefab, new Vector3(x, y, z), Quaternion.identity);
-        if (instance == null)
-        {
-            return null;
-        }
-
-        var view = instance.GetComponent<ZNetView>();
-        var zdo = view != null ? view.GetZDO() : null;
-        if (view == null || zdo == null)
-        {
-            Object.Destroy(instance);
-            LogWarn($"'{prefabName}' has no ZNetView; refusing to create a local-only container");
-            return null;
-        }
-
-        if (!view.IsOwner())
-        {
-            Object.Destroy(instance);
-            LogWarn($"[{plugin}] createContainer '{prefabName}' without ZDO ownership; discarded so writes cannot silently drop");
-            return null;
-        }
-
-        zdo.Set("vjs.managed", true);
-        zdo.Set("vjs.plugin", plugin);
-        if (!string.IsNullOrWhiteSpace(name))
-        {
-            zdo.Set("vjs.name", name);
-            var container = instance.GetComponent<Container>();
-            if (container != null)
+            if (!string.IsNullOrEmpty(error))
             {
-                container.m_name = name;
+                LogWarn(error!);
             }
+
+            return null;
         }
 
-        var handle = _handles.Add(plugin, zdo.m_uid);
+        var handle = _handles.Add(plugin, id);
         if (_handles.Count == 1024)
         {
             LogWarn("1024 live spawn handles; plugins should destroy what they create");

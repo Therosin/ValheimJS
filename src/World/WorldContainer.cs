@@ -1,4 +1,5 @@
 using System.Reflection;
+using UnityEngine;
 
 namespace ValheimJS.World;
 
@@ -25,6 +26,30 @@ internal static class WorldContainer
         return container.m_rootObjectOverride != null
             ? container.m_rootObjectOverride
             : container.GetComponent<ZNetView>();
+    }
+
+    internal static Container? FindForView(GameObject? instance, ZNetView? view)
+    {
+        if (instance == null || view == null)
+        {
+            return null;
+        }
+
+        var direct = instance.GetComponent<Container>();
+        if (direct != null && ReferenceEquals(ResolveView(direct), view))
+        {
+            return direct;
+        }
+
+        foreach (var candidate in instance.GetComponentsInChildren<Container>(true))
+        {
+            if (candidate != null && ReferenceEquals(ResolveView(candidate), view))
+            {
+                return candidate;
+            }
+        }
+
+        return direct;
     }
 
     internal static bool IsInUse(Container? container, ZDO? zdo = null)

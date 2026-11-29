@@ -50,17 +50,20 @@ internal sealed class ZdoOwnership : IDisposable
     private static ZdoOwnership? _instance;
     private readonly Core.Networking _network;
     private readonly NetworkChannel _channel;
+    private readonly Func<long, bool>? _isPeerConnected;
     private readonly Dictionary<string, Request> _requests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Reply> _handoverReplies = new(StringComparer.Ordinal);
     [ThreadStatic] private static bool _inVanillaRelease;
     private bool _disposed;
 
-    internal ZdoOwnership(Core.Networking network, NetworkScope scope)
+    internal ZdoOwnership(Core.Networking network, NetworkScope scope, Func<long, bool>? isPeerConnected = null)
     {
         _network = network;
+        _isPeerConnected = isPeerConnected;
         _channel = scope.Channel("valheimjs.world.ownership.v1", "world-ownership");
         _channel.Handle<Payload, Reply>("request", HandleRequest);
         _channel.Handle<Payload, Reply>("observe", HandleObserve);
+        _channel.On<Payload>("retire", HandleRetire);
         _instance = this;
     }
 
@@ -98,7 +101,7 @@ internal sealed class ZdoOwnership : IDisposable
         {
             _instance.Quarantine(handle, request, zdo);
         }
-        else if (request.Peer != 0)
+        else if (request.Granted || request.Peer != 0)
         {
             // Timeout/cancellation is not cancellation of the remote RPC. Keep its token so a
             // late grant is reconciled before this object may be handed to another peer.
@@ -152,6 +155,28 @@ internal sealed class ZdoOwnership : IDisposable
         ZDOMan.instance?.ForceSendZDO(zdo.m_uid);
     }
 
+    private bool TryRetireDisconnectedCancel(string id, Request request, ZDO zdo)
+    {
+        if (!request.Cancelled || request.Released || request.Granted || request.Peer == 0 ||
+            _isPeerConnected == null || _isPeerConnected(request.Peer))
+        {
+            return false;
+        }
+
+        if (zdo.IsOwner())
+        {
+            // Promote to a locally-owned quarantine so the intact ZDO is usable immediately, while
+            // still ensuring any future peer observes the current revision before rebalance.
+            Quarantine(id, request, zdo);
+        }
+        else
+        {
+            _requests.Remove(id);
+        }
+
+        return true;
+    }
+
     // After mutation, retain authority until the specific prospective owner confirms it has
     // the changed revision. A timeout is not permission to hand stale state to another peer.
     private bool MayTransfer(ZDO zdo, long peer)
@@ -162,6 +187,14 @@ internal sealed class ZdoOwnership : IDisposable
             return true;
         }
 
+        if (TryRetireDisconnectedCancel(id, request, zdo))
+        {
+            if (!_requests.TryGetValue(id, out request))
+            {
+                return true;
+            }
+        }
+
         var now = Time.realtimeSinceStartup;
         if (!request.Released)
         {
@@ -170,7 +203,7 @@ internal sealed class ZdoOwnership : IDisposable
                 return false;
             }
 
-            if (!request.Granted)
+            if (!request.Granted || zdo.DataRevision < request.Revision)
             {
                 request.Cancelled = true;
                 request.Deadline = float.MaxValue;
@@ -209,8 +242,13 @@ internal sealed class ZdoOwnership : IDisposable
                     return;
                 }
 
+                if (!current.Released || current.Revision != revision)
+                {
+                    return;
+                }
+
                 current.InFlight.Remove(peer);
-                if (!current.Released || current.Revision != revision || error != null || json == null)
+                if (error != null || json == null)
                 {
                     return;
                 }
@@ -256,6 +294,11 @@ internal sealed class ZdoOwnership : IDisposable
         var now = Time.realtimeSinceStartup;
         if (_requests.TryGetValue(id, out var existing))
         {
+            TryRetireDisconnectedCancel(id, existing, zdo);
+        }
+
+        if (_requests.TryGetValue(id, out existing))
+        {
             // Locally owned quarantined state may safely be used again; its next release will
             // fence the latest revision before any peer receives ownership.
             if (existing.Released && view.IsOwner())
@@ -277,11 +320,11 @@ internal sealed class ZdoOwnership : IDisposable
 
             if (now >= existing.Deadline)
             {
-                if (existing.Granted && view.IsOwner())
+                if (existing.Granted && view.IsOwner() && zdo.DataRevision >= existing.Revision)
                 {
                     Quarantine(id, existing, zdo);
                 }
-                else if (existing.Peer != 0)
+                else if (existing.Granted || existing.Peer != 0)
                 {
                     existing.Cancelled = true;
                     existing.Deadline = float.MaxValue;
@@ -335,11 +378,11 @@ internal sealed class ZdoOwnership : IDisposable
             if (!pair.Value.Released && !pair.Value.Cancelled && now >= pair.Value.Deadline)
             {
                 var prior = WorldManager.Zdo(pair.Key);
-                if (pair.Value.Granted && prior != null && prior.IsOwner())
+                if (pair.Value.Granted && prior != null && prior.IsOwner() && prior.DataRevision >= pair.Value.Revision)
                 {
                     Quarantine(pair.Key, pair.Value, prior);
                 }
-                else if (pair.Value.Peer != 0)
+                else if (pair.Value.Granted || pair.Value.Peer != 0)
                 {
                     pair.Value.Cancelled = true;
                     pair.Value.Deadline = float.MaxValue;
@@ -418,26 +461,31 @@ internal sealed class ZdoOwnership : IDisposable
                 try
                 {
                     var reply = NetworkJson.Read<Reply>(json);
-                    if (reply.Status != "granted")
+                    if (!current.Released)
                     {
-                        if (current.Cancelled)
+                        if (reply.Status != "granted")
                         {
-                            _requests.Remove(id);
+                            if (current.Cancelled)
+                            {
+                                _requests.Remove(id);
+                            }
+                            else
+                            {
+                                current.Failure = reply.Status;
+                            }
                         }
                         else
                         {
-                            current.Failure = reply.Status;
+                            current.Granted = true;
+                            current.Revision = reply.Revision;
+                            if (!current.Cancelled)
+                            {
+                                current.Deadline = Time.realtimeSinceStartup + LeaseSeconds;
+                            }
                         }
-
-                        return;
                     }
 
-                    current.Granted = true;
-                    current.Revision = reply.Revision;
-                    if (!current.Cancelled)
-                    {
-                        current.Deadline = Time.realtimeSinceStartup + LeaseSeconds;
-                    }
+                    RetireToken(pending.Peer, id, pending.Token);
                 }
                 catch
                 {
@@ -448,6 +496,23 @@ internal sealed class ZdoOwnership : IDisposable
         catch
         {
             pending.HandoverInFlight = false;
+        }
+    }
+
+    private void RetireToken(long peer, string id, string token)
+    {
+        if (_disposed || !_network.Available || peer == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _channel.Emit(peer, "retire", new Payload { Target = id, Token = token });
+        }
+        catch
+        {
+            // Peer may have disconnected; its reply cache is cleared when the session ends.
         }
     }
 
@@ -481,6 +546,11 @@ internal sealed class ZdoOwnership : IDisposable
                     Quarantine(pair.Key, request, zdo);
                 }
 
+                continue;
+            }
+
+            if (TryRetireDisconnectedCancel(pair.Key, request, zdo))
+            {
                 continue;
             }
 
@@ -518,15 +588,15 @@ internal sealed class ZdoOwnership : IDisposable
         // Cache every decision before replying; retries with this token must never transfer again.
         _handoverReplies[key] = result;
         var zdo = ZDOMan.instance?.GetZDO(id);
-        var instance = zdo == null ? null : ZNetScene.instance?.FindInstance(zdo);
+        var instance = zdo == null ? null : ZNetScene.instance?.FindInstance(id);
         var view = instance != null ? instance.GetComponent<ZNetView>() : null;
         if (zdo == null || view == null || !view.IsValid() || !view.IsOwner())
         {
             return result;
         }
 
-        var container = instance!.GetComponent<Container>();
-        if (container == null && instance.GetComponent<Pickable>() == null && instance.GetComponent<CookingStation>() == null)
+        var container = WorldContainer.FindForView(instance, view);
+        if (container == null && instance!.GetComponent<Pickable>() == null && instance.GetComponent<CookingStation>() == null)
         {
             return result;
         }
@@ -542,6 +612,18 @@ internal sealed class ZdoOwnership : IDisposable
         zdo.SetOwner(message.Sender);
         result.Status = "granted";
         return result;
+    }
+
+    private void HandleRetire(NetworkMessage message, Payload payload)
+    {
+        if (_disposed || WorldManager.Instance?.Authority != false || _network.ServerPeer == 0 ||
+            message.Sender != _network.ServerPeer || payload == null ||
+            payload.Token == null || payload.Token.Length != 32)
+        {
+            return;
+        }
+
+        _handoverReplies.Remove(message.Sender + ":" + payload.Token);
     }
 
     private Reply HandleObserve(NetworkMessage message, Payload payload)

@@ -196,7 +196,7 @@ npc.canCraft(entity, recipe): CraftCheck
 npc.craft(entity, recipe): CraftResult
 npc.stats(entity): NpcStats | null
 npc.inventory(entity): Inventory               // owned NPC body inventory
-npc.container(handle): Inventory               // delegates to world().container(handle)
+npc.container(handle): Inventory               // world container by durable ZDO id (`user:counter`)
 npc.memory(entity): Record<string, unknown>     // durable plugin-owned memory
 npc.setMemory(entity, value): boolean
 npc.reserve(handle, owner, ttlMs?): boolean
@@ -226,10 +226,11 @@ removeState(key): boolean;
 stateKeys(): string[];
 ```
 
-`npc.inventory(entity)` and `world().container(target)` (also aliased as `npc.container(handle)`)
-return the same `Inventory` facade. Body inventories allow query/mutation/equipment verbs; world
-containers support query and `add`/`remove` mutations on the server authority, while equipment verbs
-report `not-supported`. The humanoid NPC
+`npc.inventory(entity)`, `world().container(target)`, and `npc.container(handle)` (durable ZDO id
+`user:counter` only; use `world().container(target)` for managed session handles) return the same
+`Inventory` facade. Body inventories allow query/mutation/equipment verbs; world containers support
+query and `add`/`remove` mutations on the server authority, while equipment verbs report
+`not-supported`. The humanoid NPC
 also exposes a native vanilla `InventoryGui` container to nearby players; that UI is not a plugin
 panel and is not controlled through this API. `npc.stats(entity)` returns food slots, stamina,
 health and status effects.

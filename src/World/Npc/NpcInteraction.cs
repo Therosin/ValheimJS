@@ -383,6 +383,8 @@ internal static class NpcInteraction
                 return NpcInteractionResult.Fail("no-item", verb);
             }
 
+            var fromSnapshot = VjsInventory.Encode(from);
+            var toSnapshot = VjsInventory.Encode(to);
             var count = Mathf.Clamp(options.Count, 1, item.m_stack);
             var data = item.Clone();
             data.m_stack = count;
@@ -393,11 +395,18 @@ internal static class NpcInteraction
 
             if (!to.AddItem(data))
             {
-                from.AddItem(data);
-                return NpcInteractionResult.Fail("no-room", verb);
+                var rolledBack = VjsInventory.TryDecode(from, fromSnapshot, out _) &&
+                                 VjsInventory.TryDecode(to, toSnapshot, out _);
+                return NpcInteractionResult.Fail(rolledBack ? "no-room" : "save-uncertain", verb);
             }
 
-            WorldContainer.Save(container);
+            if (!WorldContainer.Save(container))
+            {
+                var rolledBack = VjsInventory.TryDecode(from, fromSnapshot, out _) &&
+                                 VjsInventory.TryDecode(to, toSnapshot, out _);
+                return NpcInteractionResult.Fail(rolledBack ? "save-failed" : "save-uncertain", verb);
+            }
+
             return new NpcInteractionResult { Ok = true, Verb = verb, Count = count };
         }
         finally { WorldContainer.EndWrite(view, requester); }

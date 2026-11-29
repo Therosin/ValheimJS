@@ -597,7 +597,7 @@ export interface NpcApi {
      */
     boardSnapshot(entity: unknown): Record<string, unknown>;
     /**
-     * Generic inventory accessor for a world container (delegates to the shared world container accessor).
+     * Generic inventory accessor for a world container by durable ZDO id (`user:counter`).
      */
     container(handle: string): Inventory;
     /**

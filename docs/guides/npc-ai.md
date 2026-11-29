@@ -310,9 +310,8 @@ Equipment is restored by item identity, so a saved body re-equips after a cull e
 changed. Stats simulate on the world authority; clients read the last persisted ZDO snapshot.
 
 The same accessor reports `available`, `kind`, `writable`, `weight`, `capacity`, `freeSlots`,
-`items`, `equipment`, and `has/count/add/remove/use/consume/equip/unequip/drop`. Container
-writes are reserved until ownership/access is defined; the capability flags tell a script what
-the provider supports.
+`items`, `equipment`, and `has/count/add/remove/use/consume/equip/unequip/drop`. The capability flags
+tell a script what the provider supports.
 
 ### Interactions and affordances
 

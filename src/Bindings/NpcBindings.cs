@@ -488,7 +488,7 @@ internal sealed class NpcBindings : JsBindings
     }
 
     [JsBinding(Scoped = true, ReturnKind = JsReturnKind.Native, Returns = "Inventory",
-        Description = "Generic inventory accessor for a world container (delegates to the shared world container accessor).")]
+        Description = "Generic inventory accessor for a world container by durable ZDO id (`user:counter`).")]
     public JsValue Container(string plugin, string handle)
     {
         if (string.IsNullOrWhiteSpace(handle) || !WorldManager.TryParseHandle(handle, out _))

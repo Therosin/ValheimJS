@@ -64,7 +64,7 @@ internal sealed class WorldManager : IDisposable
         _channel.OnJson("entity", OnEntity);
         _channel.HandleJson("sync", HandleSync);
         _channel.HandleJson("ready", HandleReady);
-        _zdoOwnership = new ZdoOwnership(networking, _scope);
+        _zdoOwnership = new ZdoOwnership(networking, _scope, IsPeerConnected);
         Instance = this;
     }
 
@@ -418,6 +418,8 @@ internal sealed class WorldManager : IDisposable
         var peer = net.GetPeer(uid);
         return peer != null && ZNetScene.InActiveArea(point, peer.GetRefPos());
     }
+
+    private static bool IsPeerConnected(long uid) => ZNet.instance?.GetPeer(uid) != null;
 
     internal string? StateGet(string plugin, string handle, string key)
     {

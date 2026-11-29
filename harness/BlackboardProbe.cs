@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using ValheimJS.Bindings;
 using ValheimJS.Scripting;
 using ValheimJS.Utils;
@@ -54,6 +55,33 @@ internal static class BlackboardProbe
 
             if (!board.Channels.TryGet("npc-1", out var same) || !ReferenceEquals(same, channel))
                 throw new InvalidOperationException("channel identity drifted");
+
+            // Queued writes must see the value committed by the immediately preceding queued write.
+            var queuedBoard = new Blackboard();
+            var observedOldValues = new List<object?>();
+            queuedBoard.Set("count", 0);
+            using (queuedBoard.Use(ctx =>
+            {
+                if (ctx.IsChange("count"))
+                {
+                    observedOldValues.Add(ctx.OldValue);
+                }
+            }))
+            using (queuedBoard.Use(ctx =>
+            {
+                if (ctx.IsEvent("bump"))
+                {
+                    ctx.Set("count", 1);
+                    ctx.Set("count", 2);
+                }
+            }))
+            {
+                queuedBoard.Emit("bump");
+            }
+            if (observedOldValues.Count != 2 ||
+                !Equals(observedOldValues[0], 0) ||
+                !Equals(observedOldValues[1], 1))
+                throw new InvalidOperationException("queued write oldValue was stale");
 
             RunBindingProbe();
 
@@ -186,12 +214,15 @@ internal static class BlackboardProbe
                     "board scopes: " + boardScopes);
 
                 var boardMiddleware = host.DispatchTo("probe", "boardMiddleware", "{}") ?? "null";
-                Assert(boardMiddleware.Contains("\"blocked\":false") &&
-                       boardMiddleware.Contains("\"clamped\":100") &&
-                       boardMiddleware.Contains("\"derived\":6") &&
-                       boardMiddleware.Contains("\"seen\":true") &&
-                       boardMiddleware.Contains("clamped:100") &&
-                       boardMiddleware.Contains("derived:6"),
+                var middlewareJson = JObject.Parse(boardMiddleware);
+                var middlewareChanges = middlewareJson["changes"]!.Values<string>().ToList();
+                Assert(middlewareJson["blocked"]!.Value<bool>() == false &&
+                       middlewareJson["clamped"]!.Value<int>() == 100 &&
+                       middlewareJson["derived"]!.Value<int>() == 6 &&
+                       middlewareJson["seen"]!.Value<bool>() == true &&
+                       middlewareChanges.Contains("clamped:100") &&
+                       middlewareChanges.Contains("derived:6") &&
+                       !middlewareChanges.Any(entry => entry!.StartsWith("blocked:")),
                     "board middleware: " + boardMiddleware);
             }
             finally

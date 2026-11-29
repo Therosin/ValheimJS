@@ -7,9 +7,21 @@ namespace UnityEngine
     public sealed class GameObject
     {
         private readonly Dictionary<Type, object> _components = new();
+        public readonly List<GameObject> Children = new();
         public Transform transform = new();
         public void Add<T>(T value) where T : class => _components[typeof(T)] = value;
         public T? GetComponent<T>() where T : class => _components.TryGetValue(typeof(T), out var value) ? (T)value : null;
+        public T[] GetComponentsInChildren<T>(bool includeInactive = false) where T : class
+        {
+            var results = new List<T>();
+            Collect(this, results);
+            return results.ToArray();
+        }
+        private static void Collect<T>(GameObject node, List<T> results) where T : class
+        {
+            if (node._components.TryGetValue(typeof(T), out var value)) results.Add((T)value);
+            foreach (var child in node.Children) Collect(child, results);
+        }
     }
 }
 
@@ -50,6 +62,7 @@ public sealed class ZNetScene
     public static ZNetScene? instance;
     public readonly Dictionary<string, UnityEngine.GameObject> Objects = new();
     public UnityEngine.GameObject? FindInstance(ZDO zdo) => Objects.TryGetValue(zdo.m_uid.ToString(), out var go) ? go : null;
+    public UnityEngine.GameObject? FindInstance(ZDOID id) => Objects.TryGetValue(id.ToString(), out var go) ? go : null;
 }
 public sealed class Vagon
 {
