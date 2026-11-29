@@ -87,7 +87,7 @@ internal sealed class NpcBindings : JsBindings
         if (name is "harvest" or "pick" or "pickup" or "take" or "store" or "withdraw" or
             "interact" or "cook" or "use")
         {
-            return ResolveInteraction(plugin, handle, name, args);
+            return ResolveInteraction(plugin, handle, nodeId, name, args, state);
         }
 
         if (name is "attack" or "jump" or "stop" or "idle" or "crouch")
@@ -313,8 +313,10 @@ internal sealed class NpcBindings : JsBindings
     private static AiNativeResult ResolveInteraction(
         string plugin,
         string handle,
+        string nodeId,
         string name,
-        IReadOnlyDictionary<string, object?> args)
+        IReadOnlyDictionary<string, object?> args,
+        IDictionary<string, object?> state)
     {
         var manager = WorldManager.Instance;
         var obj = manager?.Resolve(plugin, handle);
@@ -342,8 +344,16 @@ internal sealed class NpcBindings : JsBindings
             _ => ArgString(args, "verb")
         };
 
+        var requestKey = "interaction:" + nodeId;
+        if (!state.TryGetValue(requestKey, out var trackedRequest) || trackedRequest is not string requester)
+        {
+            requester = plugin + ":" + handle + ":" + Guid.NewGuid().ToString("N");
+            state[requestKey] = requester;
+        }
+
         var options = new NpcInteractOptions
         {
+            Requester = requester,
             Verb = verb,
             Prefab = ArgString(args, "prefab"),
             Name = ArgString(args, "item") ?? ArgString(args, "name"),
@@ -359,6 +369,8 @@ internal sealed class NpcBindings : JsBindings
         }
 
         var result = NpcInteraction.Interact(obj, target, options);
+        if (result.Reason == "ownership-pending") return AiNativeResult.Pending();
+        state.Remove(requestKey);
         return result.Ok
             ? AiNativeResult.Ok(result.ToPlain())
             : AiNativeResult.Fail(result.Reason ?? "rejected");

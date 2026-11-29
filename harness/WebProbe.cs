@@ -38,6 +38,8 @@ internal static class WebProbe
             long streamed = 0;
             response = web.SendAsync("one", server.Url, "/large", "GET", options, (chunk, _) => { streamed += chunk.Length; return Task.CompletedTask; }, CancellationToken.None).GetAwaiter().GetResult();
             Assert(response.Ok && response.Body == "" && streamed == 1048577, "large streamed response was truncated or buffered");
+            var limited = new WebClient.RequestOptions { TimeoutMs = 5000, MaxStreamedBytes = 1024 };
+            Throws(() => web.SendAsync("one", server.Url, "/large", "GET", limited, (_, _) => Task.CompletedTask, CancellationToken.None).GetAwaiter().GetResult(), "stream byte limit was ignored");
             allow = "";
             Throws(() => web.SendAsync("one", server.Url, "", "GET", options, null, CancellationToken.None).GetAwaiter().GetResult(), "changed allowlist was ignored");
             allow = "127.0.0.1";
@@ -68,6 +70,10 @@ internal static class WebProbe
             web.Release("released");
             Throws(() => released.GetAwaiter().GetResult(), "owner release did not cancel request");
             ConcurrencyLimit(web, server.Url, options);
+            DisposeDuringStream(server.Url, options);
+            ReleaseBeforeValidationCompletes(server, options);
+            DisposeBeforeValidationCompletes(server, options);
+            DisposeDuringNonCooperativeCallback(server.Url, options);
             ScriptRequest(server.Url, ProcessSide.Server);
             ScriptRequest(server.Url, ProcessSide.Client);
             ScriptBackpressure(server.Url);
@@ -81,6 +87,84 @@ internal static class WebProbe
             return 0;
         }
         catch (Exception error) { Console.Error.WriteLine("FAIL: web probe: " + error); return 1; }
+    }
+
+    private static void DisposeDuringStream(string url, WebClient.RequestOptions options)
+    {
+        var client = new WebClient(() => "127.0.0.1");
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stalled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = client.SendAsync("dispose", url, "/stream", "GET", options, async (_, token) =>
+        {
+            entered.TrySetResult(true);
+            await stalled.Task.WaitAsync(token);
+        }, CancellationToken.None);
+        Assert(entered.Task.Wait(5000), "dispose test did not start stream");
+        client.Dispose();
+        Assert(((IAsyncResult)request).AsyncWaitHandle.WaitOne(5000), "dispose did not cancel backpressured request");
+        Throws(() => request.GetAwaiter().GetResult(), "disposed request unexpectedly succeeded");
+        Throws(() => client.SendAsync("dispose", url, "", "GET", options, null, CancellationToken.None).GetAwaiter().GetResult(), "disposed client accepted request");
+    }
+
+    private static void ReleaseBeforeValidationCompletes(Server server, WebClient.RequestOptions options)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        using var client = new WebClient(() => { entered.Set(); resume.Wait(); return "127.0.0.1"; });
+        var before = server.Requests.Count;
+        var request = client.SendAsync("owner", server.Url, "/release-before-send", "GET", options, null, CancellationToken.None);
+        try
+        {
+            Assert(entered.Wait(5000), "release test did not reach policy check");
+            client.Release("owner");
+        }
+        finally { resume.Set(); }
+        Assert(((IAsyncResult)request).AsyncWaitHandle.WaitOne(5000), "released request did not finish");
+        ThrowsCancelled(() => request.GetAwaiter().GetResult(), "release before network dispatch was ignored");
+        Assert(server.Requests.Count == before, "released request reached the server");
+        Assert(client.SendAsync("owner", server.Url, "", "GET", options, null, CancellationToken.None).GetAwaiter().GetResult().Ok,
+            "release prevented a subsequent request from the same owner");
+    }
+
+    private static void DisposeBeforeValidationCompletes(Server server, WebClient.RequestOptions options)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var resume = new ManualResetEventSlim();
+        var client = new WebClient(() => { entered.Set(); resume.Wait(); return "127.0.0.1"; });
+        var before = server.Requests.Count;
+        var request = client.SendAsync("owner", server.Url, "/dispose-before-send", "GET", options, null, CancellationToken.None);
+        try
+        {
+            Assert(entered.Wait(5000), "dispose test did not reach policy check");
+            client.Dispose();
+            Throws(() => client.SendAsync("owner", server.Url, "", "GET", options, null, CancellationToken.None).GetAwaiter().GetResult(),
+                "disposed client accepted work during validation");
+        }
+        finally { resume.Set(); client.Dispose(); }
+        Assert(((IAsyncResult)request).AsyncWaitHandle.WaitOne(5000), "disposed request did not finish validation");
+        ThrowsCancelled(() => request.GetAwaiter().GetResult(), "dispose before network dispatch was ignored");
+        Assert(server.Requests.Count == before, "disposed request reached the server");
+    }
+
+    private static void DisposeDuringNonCooperativeCallback(string url, WebClient.RequestOptions options)
+    {
+        var client = new WebClient(() => "127.0.0.1");
+        var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = client.SendAsync("owner", url, "/stream", "GET", options, async (_, _) =>
+        {
+            entered.TrySetResult(true);
+            await resume.Task;
+        }, CancellationToken.None);
+        try
+        {
+            Assert(entered.Task.Wait(5000), "noncooperative callback did not start");
+            client.Dispose();
+            Assert(!request.IsCompleted, "dispose unexpectedly completed a callback that ignores cancellation");
+        }
+        finally { resume.TrySetResult(true); client.Dispose(); }
+        Assert(((IAsyncResult)request).AsyncWaitHandle.WaitOne(5000), "request did not finish after callback returned");
+        ThrowsCancelled(() => request.GetAwaiter().GetResult(), "cancelled request succeeded after callback returned");
     }
 
     private static void ConcurrencyLimit(WebClient web, string url, WebClient.RequestOptions options)
@@ -357,5 +441,6 @@ internal static class WebProbe
         public void Dispose() => _listener.Stop();
     }
     private static void Assert(bool condition, string message) { if (!condition) throw new Exception(message); }
+    private static void ThrowsCancelled(Action action, string message) { try { action(); } catch (OperationCanceledException) { return; } throw new Exception(message); }
     private static void Throws(Action action, string message) { try { action(); } catch { return; } throw new Exception(message); }
 }

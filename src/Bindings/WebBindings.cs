@@ -20,6 +20,7 @@ internal sealed class WebBindings : ScopedBindings<int, WebBindings.Handle>
         [DataMember] public Dictionary<string, string>? headers { get; set; }
         [DataMember] public int? timeoutMs { get; set; }
         [DataMember] public bool? stream { get; set; }
+        [DataMember] public long? maxStreamedBytes { get; set; }
     }
     [DataContract]
     private sealed class Reply
@@ -94,7 +95,7 @@ internal sealed class WebBindings : ScopedBindings<int, WebBindings.Handle>
         if (target.Defaults.Length > 1048576 || optionsJson.Length > 1048576) throw new ArgumentException("web: options exceed the size limit.");
         var defaults = NetworkJson.Read<Options>(target.Defaults) ?? throw new ArgumentException("web: defaults must be an object.");
         var overrides = NetworkJson.Read<Options>(optionsJson) ?? throw new ArgumentException("web: options must be an object.");
-        var options = new Core.WebClient.RequestOptions { TimeoutMs = overrides.timeoutMs ?? defaults.timeoutMs ?? 30000, Body = hasBody ? body : null };
+        var options = new Core.WebClient.RequestOptions { TimeoutMs = overrides.timeoutMs ?? defaults.timeoutMs ?? 30000, MaxStreamedBytes = overrides.maxStreamedBytes ?? defaults.maxStreamedBytes, Body = hasBody ? body : null };
         if (defaults.headers != null) foreach (var pair in defaults.headers) options.Headers[pair.Key] = pair.Value;
         if (overrides.headers != null) foreach (var pair in overrides.headers) options.Headers[pair.Key] = pair.Value;
         var streaming = overrides.stream ?? defaults.stream ?? target.Listeners.Values.Any(listener => listener.Event == "data");

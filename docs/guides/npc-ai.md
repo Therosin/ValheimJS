@@ -380,13 +380,27 @@ that produce a given prefab. Each `CraftRecipe` contains the native recipe `name
 amount, ingredient prefabs and amounts, optional station prefab and level, `supported`, and static
 `blockedBy` reasons. This is recipe metadata rather than a test of one NPC's present situation;
 use `npc.canCraft` for the actor's current inventory, station and plugin conditions.
+The NPC crafter rejects malformed recipes with a missing requirement array, a null requirement,
+a nonpositive output amount, or a nonpositive amount for an ingredient with an item assigned.
+Missing item data or shared item data also makes the recipe invalid.
+These are reported as `invalid-recipe` by both metadata and the craft check; empty requirement
+arrays remain valid. Upgrade-only and single-ingredient recipes are not supported by this crafter.
+Recipe ingredient metadata uses prefab names, whereas the craft check reports missing ingredients
+by their shared item names (such as `$item_wood`). Inventory snapshots used by the life-demo
+planner are keyed by prefab and do not model shared-name aliases or world-level restrictions;
+use the craft check to confirm that projected resources can actually be consumed.
+
+The station check requires a matching station name in use distance with access, the required
+level, roof and shelter coverage, and fire when the station requires them. A station in range
+that lacks access, shelter or fire produces `station-unusable`. The search uses a bounded nearby
+physics query, so a missing result is not a global search for stations.
 
 `missing` is the planner's shopping list: ingredient shortfalls and the station requirement.
 `blockedBy` is the diagnosis. Conditions can contribute to both. The planner sources, walks to a
 station, leaves the water or abandons; the crafting system never chooses for it.
 
-Native blockers: `recipe-missing`, `recipe-disabled`, `unsupported`, `upgrade-only`,
-`station-missing`, `station-level`, `missing-ingredient`, `body-lost`, `no-inventory`.
+Native blockers: `recipe-missing`, `recipe-disabled`, `invalid-recipe`, `unsupported`, `upgrade-only`,
+`station-missing`, `station-unusable`, `station-level`, `missing-ingredient`, `body-lost`, `no-inventory`.
 Conditions add their own `blockedBy` entries (and optionally `missing` shortfalls).
 Built-ins: `notSwimming`, `atHome`, `hasItem`, `missingItem`; custom conditions are registered
 with `npc.registerCondition(name, handler)` and must be pure.
@@ -612,6 +626,14 @@ generated plan to that goal. A blocked or limited result must be handled before 
 the goal has no `tick` callback or behaviour tree, it settles when the generated plan finishes;
 goals with their own tick or tree retain control of their lifecycle.
 
+Utility feedback is emitted once for each submitted plan that becomes active, on success,
+failure, cancellation, preemption, reset or disposal. An active cancellation has outcome status
+`preempted`, `planStatus` of `cancelled`, and the handle's cancellation reason in `planReason`.
+Feedback runs during reset or disposal; reset then clears `lastOutcome`. A queued submission has
+no activity entry or snapshot until its first scheduler tick. If it is cancelled, released,
+replaced, reset or disposed before activation, its handle is cancelled without utility feedback.
+After cancelling an active handle, call `tick` to settle it, unless reset or disposal settles it first.
+
 The repository's `life-demo` includes a small end-to-end example. Set `planWood` to a positive
 whole number in `ValheimJS/config/life-demo/config.ini` before the plugin starts to request that
 amount of wood (maximum 100; default 0 leaves the demo off). Each villager submits the plan once
@@ -620,7 +642,8 @@ when its utility scheduler is idle. If generation is blocked, it logs the reason
 The example
 can pick up visible wood and stone, find a supported stone axe recipe, craft the axe and gather
 wood; it checks the NPC's actual inventory during execution. Its availability depends on the
-nearby world, equipment and native crafting rules. Inspect `wood-capabilities.ts` for the
+nearby world, equipment and native crafting rules. Harvest drops have random chance and quantity;
+the projected wood is a goal, not a guaranteed yield. Inspect `wood-capabilities.ts` for the
 registered descriptions and handlers and the server log for the generated steps or a blocker.
 
 `Planner` is a thin JS facade over the native planner. The C# `PlannerHost` owns goal metadata,
@@ -863,7 +886,10 @@ failure reason:
 ```
 
 Never use a reservation to suppress the native item's availability rules or to replace native
-ownership checks.
+ownership checks. Item pickup requests a native ownership transfer and returns `not-owner` until
+that transfer completes. Direct pickable, container and cooking writes return `not-owner` for
+objects owned by another peer; retry only if ownership later changes. These operations do not
+request a separate handover protocol.
 
 ### Storage and cooking
 
@@ -1052,6 +1078,10 @@ after the entity is removed. Planner behaviour goals use the same service.
 
 `scripting/testing/life-demo` spawns **Bob** and **Astrid** from the same repertoire and lets
 `UtilityAI` drive them with different profiles.
+
+The optional `home=x,y,z` setting selects the initial spawn area for missing villagers. Changing
+it does not move or replace existing villagers; their claimed homes, identities and inventories
+remain theirs. Duplicate or unrecognized villagers are left in place rather than removed.
 
 - **Definitions** (`definitions/`):
   - `activities.ts` builds one ordinary `Goal` per activity. Each goal supplies contextual

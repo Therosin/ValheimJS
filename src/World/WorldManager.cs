@@ -21,6 +21,7 @@ internal sealed class WorldManager : IDisposable
     private readonly Core.Networking _network;
     private readonly NetworkScope _scope;
     private readonly NetworkChannel _channel;
+    private readonly NpcOwnership _npcOwnership;
     private readonly Dictionary<string, WorldObject> _objects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorldKind> _kinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, WorldObject> _subscribed = new(StringComparer.Ordinal);
@@ -63,6 +64,7 @@ internal sealed class WorldManager : IDisposable
         _channel.OnJson("entity", OnEntity);
         _channel.HandleJson("sync", HandleSync);
         _channel.HandleJson("ready", HandleReady);
+        _npcOwnership = new NpcOwnership(networking, _scope);
         Instance = this;
     }
 
@@ -394,6 +396,7 @@ internal sealed class WorldManager : IDisposable
                     continue;
                 }
 
+                if (!NpcOwnership.CanRebalanceTo(zdo, peer.m_uid)) continue;
                 zdo.SetOwner(peer.m_uid);
             }
         }
@@ -581,6 +584,7 @@ internal sealed class WorldManager : IDisposable
         _kinds.Clear();
         NpcBoards.Clear();
         _peerSets.Clear();
+        _npcOwnership.Dispose();
         _scope.Dispose();
         if (ReferenceEquals(Instance, this))
         {
@@ -596,6 +600,7 @@ internal sealed class WorldManager : IDisposable
         }
 
         SyncReference();
+        _npcOwnership.Tick();
         var now = Time.realtimeSinceStartup;
         if (now >= _nextCleanup)
         {

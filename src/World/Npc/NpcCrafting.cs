@@ -141,30 +141,18 @@ internal static class NpcCrafting
         }
 
         check.Recipe = recipe;
-        if (!recipe.m_enabled)
-        {
-            check.Fail(new CraftBlock { Code = "recipe-disabled" });
-        }
+        foreach (var code in StaticBlockers(recipe))
+            check.Fail(new CraftBlock { Code = code });
 
-        if (recipe.m_noCraftOnlyUpgrade)
-        {
-            check.Fail(new CraftBlock { Code = "upgrade-only" });
-        }
-
-        if (recipe.m_requireOnlyOneIngredient)
-        {
-            check.Fail(new CraftBlock { Code = "unsupported" });
-        }
-
-        if (recipe.m_item == null)
-        {
-            check.Fail(new CraftBlock { Code = "invalid-recipe" });
-        }
+        // Malformed recipes cannot safely be inspected or consumed. In particular, do not
+        // treat a missing requirement array as a recipe with no ingredients.
+        if (check.BlockedBy.Exists(block => block.Code == "invalid-recipe"))
+            return check;
 
         if (recipe.m_craftingStation != null)
         {
             var prefab = PrefabName(recipe.m_craftingStation.gameObject);
-            var station = FindStation(recipe.m_craftingStation, humanoid, out var level);
+            var station = FindStation(recipe.m_craftingStation, humanoid, out var level, out var unusable);
             if (station == null)
             {
                 check.Missing.Station = new CraftMissingStation
@@ -174,7 +162,7 @@ internal static class NpcCrafting
                 };
                 check.Fail(new CraftBlock
                 {
-                    Code = "station-missing",
+                    Code = unusable ? "station-unusable" : "station-missing",
                     Prefab = prefab,
                     RequiredLevel = recipe.m_minStationLevel
                 });
@@ -336,23 +324,46 @@ internal static class NpcCrafting
         return null;
     }
 
-    private static CraftingStation? FindStation(CraftingStation required, Humanoid humanoid, out int level)
+    private static CraftingStation? FindStation(CraftingStation required, Humanoid humanoid, out int level, out bool unusable)
     {
         level = 0;
+        unusable = false;
         var count = Physics.OverlapSphereNonAlloc(humanoid.transform.position, 5f, StationHits, StationMask);
-        var name = PrefabName(required.gameObject);
         CraftingStation? best = null;
         for (var index = 0; index < count; index++)
         {
             var station = StationHits[index]?.GetComponentInParent<CraftingStation>();
-            if (station == null || !string.Equals(PrefabName(station.gameObject), name, StringComparison.Ordinal))
+            if (station == null || !string.Equals(station.m_name, required.m_name, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (Vector3.Distance(humanoid.transform.position, station.transform.position) > station.m_useDistance + 1f)
+            if (!station.InUseDistance(humanoid))
             {
                 continue;
+            }
+
+            // CheckUsable accepts Player only; apply its environmental checks to NPCs.
+            // Innangard's SmithJob also checks station access before using it.
+            if (!PrivateArea.CheckAccess(station.transform.position) ||
+                (station.m_craftRequireFire && !EffectArea.IsPointPlus025InsideBurningArea(station.transform.position)))
+            {
+                unusable = true;
+                continue;
+            }
+            if (station.m_craftRequireRoof)
+            {
+                if (station.m_roofCheckPoint == null)
+                {
+                    unusable = true;
+                    continue;
+                }
+                Cover.GetCoverForPoint(station.m_roofCheckPoint.position, out var cover, out var underRoof);
+                if (!underRoof || cover < 0.7f)
+                {
+                    unusable = true;
+                    continue;
+                }
             }
 
             var stationLevel = station.GetLevel();
@@ -378,7 +389,10 @@ internal static class NpcCrafting
         var remaining = amount;
         foreach (var item in new List<ItemDrop.ItemData>(inventory.GetAllItems()))
         {
-            if (!string.Equals(item.m_shared.m_name, name, StringComparison.Ordinal))
+            // Inventory.CountItems uses matchWorldLevel=true by default. Consume the
+            // same eligible stacks that the check counted.
+            if (!string.Equals(item.m_shared.m_name, name, StringComparison.Ordinal) ||
+                item.m_worldLevel < Game.m_worldLevel)
             {
                 continue;
             }
@@ -454,22 +468,18 @@ internal static class NpcCrafting
             ingredients.Add(new Dictionary<string, object?>
             {
                 ["prefab"] = PrefabName(requirement.m_resItem.gameObject),
-                ["amount"] = Mathf.Max(1, requirement.m_amount)
+                ["amount"] = requirement.m_amount
             });
         }
 
-        var blockers = new List<object?>();
-        if (!recipe.m_enabled) blockers.Add("recipe-disabled");
-        if (recipe.m_noCraftOnlyUpgrade) blockers.Add("upgrade-only");
-        if (recipe.m_requireOnlyOneIngredient) blockers.Add("unsupported");
-        if (recipe.m_item == null) blockers.Add("invalid-recipe");
+        var blockers = StaticBlockers(recipe);
         return new Dictionary<string, object?>
         {
             ["name"] = recipe.name,
             ["output"] = recipe.m_item == null ? null : new Dictionary<string, object?>
             {
                 ["prefab"] = PrefabName(recipe.m_item.gameObject),
-                ["amount"] = Mathf.Max(1, recipe.m_amount)
+                ["amount"] = recipe.m_amount
             },
             ["ingredients"] = ingredients,
             ["station"] = recipe.m_craftingStation == null ? null : new Dictionary<string, object?>
@@ -480,5 +490,22 @@ internal static class NpcCrafting
             ["supported"] = blockers.Count == 0,
             ["blockedBy"] = blockers
         };
+    }
+
+    // Keep the static support decision shared with Check, so the planner never accepts a
+    // recipe that the native crafting path will reject or cannot safely inspect.
+    private static List<string> StaticBlockers(Recipe recipe)
+    {
+        var blockers = new List<string>();
+        if (!recipe.m_enabled) blockers.Add("recipe-disabled");
+        if (recipe.m_noCraftOnlyUpgrade) blockers.Add("upgrade-only");
+        if (recipe.m_requireOnlyOneIngredient) blockers.Add("unsupported");
+        if (recipe.m_item == null || recipe.m_item.m_itemData?.m_shared == null ||
+            recipe.m_amount <= 0 || recipe.m_resources == null ||
+            Array.Exists(recipe.m_resources, requirement => requirement == null ||
+                (requirement.m_resItem != null && (requirement.m_amount <= 0 ||
+                    requirement.m_resItem.m_itemData?.m_shared == null))))
+            blockers.Add("invalid-recipe");
+        return blockers;
     }
 }

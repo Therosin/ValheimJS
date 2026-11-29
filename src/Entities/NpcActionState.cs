@@ -69,6 +69,14 @@ internal sealed class NpcActionState
 
     internal bool IsTerminal => _status is NpcActionStatus.Arrived or NpcActionStatus.Failed or NpcActionStatus.Cancelled;
 
+    /// <summary>Settles a pick only after the interaction completes; ownership handover remains in flight.</summary>
+    internal bool ReportPickAttempt(bool success, string? reason)
+    {
+        if (_action.Kind != NpcActionKind.Pick || !IsInFlight) return false;
+        if (!success && reason == "ownership-pending") return false;
+        return Settle(success ? NpcActionStatus.Arrived : NpcActionStatus.Failed, success ? null : reason);
+    }
+
     internal float WaitUntil => _waitUntil;
 
     internal float StartDistance => _startDistance;

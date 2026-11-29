@@ -9,6 +9,7 @@ internal static class WorldManagerProbe
         {
             CheckRelevance();
             CheckMessages();
+            NpcOwnershipProbe.Run();
             Console.WriteLine("PASS: world relevance and world messages");
             return 0;
         }

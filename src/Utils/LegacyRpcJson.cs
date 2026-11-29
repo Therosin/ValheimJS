@@ -44,6 +44,8 @@ internal sealed class LegacyByteArrayConverter : JsonConverter
 /// <summary>Preserves the existing RPC v1 array-of-Key/Value dictionary wire shape.</summary>
 internal sealed class LegacyRpcDictionaryConverter : JsonConverter
 {
+    // RPC payload types are public and may be supplied by plugins. Match the dictionary
+    // contract, not a list of the concrete implementations used by our own DTOs.
     public override bool CanConvert(Type type) => type.GetInterfaces().Concat(new[] { type })
         .Any(item => item.IsGenericType && item.GetGenericTypeDefinition() == typeof(IDictionary<,>));
 

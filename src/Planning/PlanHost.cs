@@ -233,6 +233,9 @@ internal sealed class PlanHost
                 }
 
                 var reason = NativeReason(result.Output) ?? "action-failed";
+                // The cooperative ownership request has its own bounded deadline; a tick-count
+                // limit would expire prematurely at high tick rates before the peer can reply.
+                if (reason == "ownership-pending") return _status;
                 if (reason is "not-owner" or "not-loaded" && _interactRetries < 30)
                 {
                     _interactRetries++;

@@ -66,6 +66,17 @@ internal sealed class CookingStationExtension : INpcInteractionExtension
             return NpcInteractionResult.Fail(station == null ? "not-cooking" : "body-inactive", verb);
         }
 
+        if (!NpcOwnership.CanAccess(instance.transform.position))
+            return NpcInteractionResult.Fail("no-access", verb);
+
+        var view = View(station);
+        var requester = obj.Handle + ":cook";
+        if (!NpcOwnership.TryAcquire(view, requester, out var ownershipReason))
+        {
+            return NpcInteractionResult.Fail(ownershipReason, verb);
+        }
+        try
+        {
         if (TryTakeDone(station, humanoid, obj.Handle, out var taken))
         {
             return new NpcInteractionResult { Ok = true, Verb = verb, Count = 1 };
@@ -99,7 +110,9 @@ internal sealed class CookingStationExtension : INpcInteractionExtension
             return NpcInteractionResult.Fail("full", verb);
         }
 
-        return NpcInteractionResult.Fail("no-food", verb);
+            return NpcInteractionResult.Fail("no-food", verb);
+        }
+        finally { NpcOwnership.Release(view, requester); }
     }
 
     private static bool TryAddRaw(CookingStation station, Humanoid humanoid)
@@ -196,6 +209,8 @@ internal sealed class CookingStationExtension : INpcInteractionExtension
         string handle,
         string key)
     {
+        var requester = handle + ":cook-watch:" + key;
+        var target = View(station)?.GetZDO()?.m_uid.ToString();
         try
         {
             var elapsed = 0f;
@@ -210,7 +225,32 @@ internal sealed class CookingStationExtension : INpcInteractionExtension
                     yield break;
                 }
 
-                if (TryTakeDone(station, humanoid, handle, out var failure))
+                var (free, raw, done) = CountSlots(station);
+                if (raw == 0 && done == 0 && free > 0)
+                {
+                    Emit(handle, false, null, 0, "station-empty");
+                    yield break;
+                }
+                // Read-only observation requires no transfer while the food is still cooking.
+                if (done == 0) continue;
+                if (!NpcOwnership.CanAccess(station.transform.position))
+                {
+                    Emit(handle, false, null, 0, "no-access");
+                    yield break;
+                }
+
+                var view = View(station);
+                if (!NpcOwnership.TryAcquire(view, requester, out var ownershipReason))
+                {
+                    if (ownershipReason == "ownership-pending") continue;
+                    Emit(handle, false, null, 0, ownershipReason);
+                    yield break;
+                }
+                bool took;
+                string? failure;
+                try { took = TryTakeDone(station, humanoid, handle, out failure); }
+                finally { NpcOwnership.Release(view, requester); }
+                if (took)
                 {
                     yield break;
                 }
@@ -221,18 +261,13 @@ internal sealed class CookingStationExtension : INpcInteractionExtension
                     yield break;
                 }
 
-                var (free, raw, done) = CountSlots(station);
-                if (raw == 0 && done == 0 && free > 0)
-                {
-                    Emit(handle, false, null, 0, "station-empty");
-                    yield break;
-                }
             }
 
             Emit(handle, false, null, 0, "timeout");
         }
         finally
         {
+            if (target != null) NpcOwnership.ReleaseTarget(target, requester);
             Watchers.Remove(key);
         }
     }

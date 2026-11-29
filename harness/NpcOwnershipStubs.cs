@@ -1,0 +1,88 @@
+// Minimal deterministic game surfaces for testing the actual ownership coordinator outside Unity.
+namespace UnityEngine
+{
+    public struct Vector3 { public float x, y, z; }
+    public static class Time { public static float realtimeSinceStartup; }
+    public sealed class Transform { public Vector3 position; }
+    public sealed class GameObject
+    {
+        private readonly Dictionary<Type, object> _components = new();
+        public Transform transform = new();
+        public void Add<T>(T value) where T : class => _components[typeof(T)] = value;
+        public T? GetComponent<T>() where T : class => _components.TryGetValue(typeof(T), out var value) ? (T)value : null;
+    }
+}
+
+public readonly struct ZDOID
+{
+    public readonly long UserID; public readonly uint ID;
+    public ZDOID(long user, uint id) { UserID = user; ID = id; }
+    public override string ToString() => $"{UserID}:{ID}";
+}
+public sealed class ZDO
+{
+    public ZDOID m_uid; public uint DataRevision; public long Owner;
+    public bool IsOwner() => Owner == 1;
+    public long GetOwner() => Owner;
+    public void SetOwner(long owner) => Owner = owner;
+    public int GetInt(int key, int fallback) => 0;
+}
+public sealed class ZNetView
+{
+    public ZDO Data = new();
+    public bool IsValid() => true;
+    public bool IsOwner() => Data.IsOwner();
+    public bool HasOwner() => Data.Owner != 0;
+    public ZDO GetZDO() => Data;
+    public void ClaimOwnership() => Data.Owner = 1;
+}
+public sealed class ZDOMan
+{
+    public static ZDOMan? instance;
+    public readonly Dictionary<string, ZDO> Objects = new();
+    public ZDO? GetZDO(ZDOID id) => Objects.TryGetValue(id.ToString(), out var zdo) ? zdo : null;
+    public void ForceSendZDO(ZDOID id) { }
+    public void ForceSendZDO(long peer, ZDOID id) { }
+}
+public sealed class ZNetScene
+{
+    public static ZNetScene? instance;
+    public readonly Dictionary<string, UnityEngine.GameObject> Objects = new();
+    public UnityEngine.GameObject? FindInstance(ZDO zdo) => Objects.TryGetValue(zdo.m_uid.ToString(), out var go) ? go : null;
+}
+public sealed class Container { public bool InUse; public bool IsInUse() => InUse; }
+public sealed class Pickable { }
+public sealed class CookingStation { }
+public static class ZDOVars { public static int s_inUse; }
+public sealed class PrivateArea
+{
+    private static readonly List<PrivateArea> m_allAreas = new();
+    public static void Clear() => m_allAreas.Clear();
+    public static void SetWard() => m_allAreas.Add(new PrivateArea());
+    private bool IsEnabled() => true;
+    private bool IsInside(UnityEngine.Vector3 position, float radius) => true;
+}
+namespace ValheimJS
+{
+    internal static class Plugin
+    {
+        internal static readonly Log Logger = new();
+        internal sealed class Log { public void LogWarning(string message) { } }
+    }
+}
+namespace ValheimJS.World
+{
+    internal sealed class WorldManager
+    {
+        internal static WorldManager? Instance;
+        internal bool Authority;
+        internal static ZDO? Zdo(string id) => TryParseHandle(id, out var parsed) ? ZDOMan.instance?.GetZDO(parsed) : null;
+        internal static bool TryParseHandle(string id, out ZDOID parsed)
+        {
+            var parts = id.Split(':');
+            if (parts.Length == 2 && long.TryParse(parts[0], out var user) && uint.TryParse(parts[1], out var index))
+            { parsed = new ZDOID(user, index); return true; }
+            parsed = default; return false;
+        }
+    }
+}

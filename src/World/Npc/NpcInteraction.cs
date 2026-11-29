@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using ValheimJS.AI.Extensions;
 
@@ -73,6 +74,8 @@ internal sealed class NpcInteractionResult
 /// <summary>Options for <c>npc.interact</c>.</summary>
 internal sealed class NpcInteractOptions
 {
+    // Host-only correlation for a particular asynchronous native action; never supplied by JS.
+    internal string? Requester;
     internal string? Verb;
     internal string? Prefab;
     internal string? Name;
@@ -90,6 +93,7 @@ internal sealed class NpcInteractOptions
 internal static class NpcInteraction
 {
     private const float Range = 3.5f;
+    private static readonly MethodInfo? LoadContainer = typeof(Container).GetMethod("Load", BindingFlags.Instance | BindingFlags.NonPublic);
 
     internal static NpcAffordances Inspect(WorldObject obj, string handle)
     {
@@ -276,11 +280,6 @@ internal static class NpcInteraction
         }
 
         var view = instance.GetComponent<ZNetView>();
-        if (view != null && !view.IsOwner())
-        {
-            view.ClaimOwnership();
-        }
-
         var native = NativeInteractions.TryInteract(obj, instance, verb, options);
         if (native != null)
         {
@@ -290,7 +289,7 @@ internal static class NpcInteraction
         switch (verb)
         {
             case "pick":
-                return VjsActions.Pick(obj, handle, out var reason)
+                return VjsActions.Pick(obj, handle, out var reason, options.Requester)
                     ? new NpcInteractionResult { Ok = true, Verb = verb, Count = 1 }
                     : NpcInteractionResult.Fail(reason ?? "rejected", verb);
 
@@ -304,7 +303,7 @@ internal static class NpcInteraction
 
             case "store":
             case "take":
-                return Transfer(instance, humanoid, verb == "store", options, verb);
+                return Transfer(obj, instance, humanoid, verb == "store", options, verb);
 
             case "addOre":
                 if (view == null || string.IsNullOrWhiteSpace(options.Prefab))
@@ -332,7 +331,7 @@ internal static class NpcInteraction
                     return NpcInteractionResult.Fail("not-interactable", verb);
                 }
 
-                if (!PrivateArea.CheckAccess(instance.transform.position))
+                if (!NpcOwnership.CanAccess(instance.transform.position))
                 {
                     return NpcInteractionResult.Fail("no-access", verb);
                 }
@@ -345,6 +344,7 @@ internal static class NpcInteraction
     }
 
     private static NpcInteractionResult Transfer(
+        WorldObject obj,
         GameObject instance,
         Humanoid humanoid,
         bool store,
@@ -352,16 +352,38 @@ internal static class NpcInteraction
         string verb)
     {
         var container = Find<Container>(instance);
-        var npcInventory = humanoid.GetInventory();
-        var containerInventory = container?.GetInventory();
-        if (npcInventory == null || containerInventory == null)
+        if (container == null)
         {
             return NpcInteractionResult.Fail("not-loaded", verb);
         }
 
-        if (!PrivateArea.CheckAccess(instance.transform.position))
+        if (!NpcOwnership.CanAccess(instance.transform.position))
         {
             return NpcInteractionResult.Fail("no-access", verb);
+        }
+
+        var view = container.GetComponent<ZNetView>();
+        var requester = obj.Handle + ":" + verb;
+        if (!NpcOwnership.TryAcquire(view, requester, out var ownershipReason))
+        {
+            return NpcInteractionResult.Fail(ownershipReason, verb);
+        }
+        try
+        {
+            if (container.IsInUse() || view!.GetZDO().GetInt(ZDOVars.s_inUse, 0) != 0)
+                return NpcInteractionResult.Fail("in-use", verb);
+
+            // The previous owner force-sends its ZDO before handover. Refresh the local
+            // inventory from that ZDO before making any changes.
+            if (LoadContainer == null) return NpcInteractionResult.Fail("not-supported", verb);
+            try { LoadContainer.Invoke(container, null); }
+            catch { return NpcInteractionResult.Fail("not-loaded", verb); }
+
+        var npcInventory = humanoid.GetInventory();
+        var containerInventory = container.GetInventory();
+        if (npcInventory == null || containerInventory == null)
+        {
+            return NpcInteractionResult.Fail("not-loaded", verb);
         }
 
         var from = store ? npcInventory : containerInventory;
@@ -386,7 +408,9 @@ internal static class NpcInteraction
             return NpcInteractionResult.Fail("no-room", verb);
         }
 
-        return new NpcInteractionResult { Ok = true, Verb = verb, Count = count };
+            return new NpcInteractionResult { Ok = true, Verb = verb, Count = count };
+        }
+        finally { NpcOwnership.Release(view, requester); }
     }
 
     private static NpcInteractionResult Harvest(WorldObject obj, GameObject instance, Humanoid? humanoid, string verb)
@@ -498,19 +522,30 @@ internal static class NpcInteraction
         return new NpcInteractionResult { Ok = true, Verb = verb, Count = 1 };
     }
 
+    // Direct state mutations require authority. A remotely owned ZDO must not be stolen;
+    // native RPC-based interactions and ItemDrop's RequestOwn handshake handle their own routing.
+    internal static bool HasLocalAuthority(ZNetView? view)
+    {
+        if (view == null || !view.IsValid()) return false;
+        if (view.IsOwner()) return true;
+        if (view.HasOwner()) return false;
+        view.ClaimOwnership();
+        return view.IsOwner();
+    }
+
     private static IReadOnlyList<string> DropNames(DropTable? table)
     {
-        if (table == null)
+        if (table?.m_drops == null)
         {
             return Array.Empty<string>();
         }
 
         var names = new List<string>();
-        foreach (var drop in table.GetDropList())
+        foreach (var drop in table.m_drops)
         {
-            if (drop != null)
+            if (drop.m_item != null && !names.Contains(drop.m_item.name))
             {
-                names.Add(drop.name);
+                names.Add(drop.m_item.name);
             }
         }
 

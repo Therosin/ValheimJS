@@ -28,7 +28,7 @@ import {
     type VillagerActivity
 } from "../definitions";
 
-/** Optional fixed spawn and home position. */
+/** Optional initial spawn location; existing villagers keep their own homes. */
 function configuredHome(config: (key: string) => string | null): NpcPos | null {
     const raw = config("home");
     if (!raw) return null;
@@ -46,62 +46,6 @@ const VILLAGER_NAMES = new Set<string>(VILLAGERS.map(entry => entry.name));
 
 function formatNeeds(needs: { energy: number; social: number; curiosity: number }): string {
     return `e=${needs.energy.toFixed(2)} s=${needs.social.toFixed(2)} c=${needs.curiosity.toFixed(2)}`;
-}
-
-function isPosition(value: unknown): value is NpcPos {
-    if (!value || typeof value !== "object") return false;
-    const pos = value as Partial<NpcPos>;
-    return Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
-}
-
-function distanceTo(left: NpcPos, right: NpcPos): number {
-    return Math.hypot(left.x - right.x, left.z - right.z);
-}
-
-/** Move persisted villagers when the configured home points somewhere else. */
-function migrateVillagers(
-    entities: ReturnType<typeof npc.handles>,
-    home: NpcPos
-): { moved: number; failed: boolean } {
-    let moved = 0;
-    let failed = false;
-    for (const entity of entities) {
-        if (!VILLAGER_NAMES.has(entity.name)) continue;
-        const view = npc.perception(entity);
-        const memory = npc.memory(entity);
-        const knownHome = isPosition(memory.home)
-            ? memory.home
-            : view?.home ?? { x: entity.x, y: entity.y, z: entity.z };
-        if (distanceTo(knownHome, home) <= 8) continue;
-
-        const profile = VILLAGERS.find(candidate => candidate.name === entity.name);
-        if (!profile) continue;
-        const position: NpcPos = {
-            x: home.x + profile.offset.x,
-            y: home.y,
-            z: home.z + profile.offset.z
-        };
-        const spawned = npc.spawn("villager", { position, name: entity.name });
-        if (!spawned) {
-            failed = true;
-            log(`[${entity.name}] move failed: spawn refused at ${Math.round(home.x)}, ${Math.round(home.z)}`);
-            continue;
-        }
-
-        const nextMemory: Record<string, unknown> = {
-            ...memory,
-            home: position
-        };
-        delete nextMemory.shelter;
-        npc.setMemory(spawned, nextMemory);
-        npc.despawn(entity);
-        moved++;
-        log(
-            `moved ${entity.name} from ${Math.round(knownHome.x)}, ${Math.round(knownHome.z)} ` +
-                `to ${Math.round(position.x)}, ${Math.round(position.z)}`
-        );
-    }
-    return { moved, failed };
 }
 
 function makeVillager(trees: Record<VillagerActivity, string>, debug: boolean, plannedWood: number) {
@@ -363,8 +307,6 @@ export default definePlugin({
         for (const entity of existing) {
             if (VILLAGER_NAMES.has(entity.name) && !kept.has(entity.name)) {
                 kept.set(entity.name, entity);
-            } else {
-                npc.despawn(entity);
             }
         }
 
@@ -375,11 +317,6 @@ export default definePlugin({
         const now = Date.now();
         if (!canTrySpawn(ctx.state, now, !!player)) return;
 
-        if (home !== null) {
-            const migration = migrateVillagers(existing, home);
-            if (migration.failed) { spawnFailed(ctx.state, now); return; }
-            if (migration.moved > 0) { spawnSucceeded(ctx.state); return; }
-        }
         if (kept.size === VILLAGERS.length) {
             ctx.state.spawned = true;
             spawnSucceeded(ctx.state);
@@ -413,6 +350,7 @@ export default definePlugin({
             };
             const entity = npc.spawn("villager", { position, name: villager.name });
             if (entity) {
+                kept.set(villager.name, entity);
                 log(
                     `spawned ${villager.name} ${entity.id} at ` +
                         `${Math.round(position.x)}, ${Math.round(position.z)}`
@@ -423,6 +361,6 @@ export default definePlugin({
         if (failed) spawnFailed(ctx.state, now);
         else spawnSucceeded(ctx.state);
 
-        ctx.state.spawned = kept.size === VILLAGERS.length || npc.handles("villager").length >= VILLAGERS.length;
+        ctx.state.spawned = kept.size === VILLAGERS.length;
     })
 });

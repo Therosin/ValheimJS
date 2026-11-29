@@ -50,7 +50,11 @@ internal sealed class UtilityOptionsData
             var feedback = feedbackValue.AsArray();
             for (var index = 0; index < (int)feedback.Length; index++)
             {
-                if (feedback.Get(index) is ObjectInstance rule &&
+                if (feedback.Get(index) is { } item && item.IsString())
+                {
+                    options.FeedbackRules.Add(item.AsString());
+                }
+                else if (feedback.Get(index) is ObjectInstance rule &&
                     rule.Get("id") is { } id &&
                     id.IsString())
                 {
@@ -127,7 +131,9 @@ internal sealed class UtilityHost
             behaviours)
         {
             EnterHook = OnEnter,
-            ExitHook = OnExit
+            ExitHook = OnExit,
+            ExternalEnterHook = OnExternalEnter,
+            ExternalExitHook = OnExit
         };
     }
 
@@ -282,6 +288,18 @@ internal sealed class UtilityHost
     {
         _activeGoal = goal.Id;
         _activeDescription = DescriptionFor(goal.Id, view, now);
+        CaptureStart(goal, view, now);
+    }
+
+    private void OnExternalEnter(GoalMeta goal, JsValue view, double now)
+    {
+        _activeGoal = goal.Id;
+        _activeDescription = null;
+        CaptureStart(goal, view, now);
+    }
+
+    private void CaptureStart(GoalMeta goal, JsValue view, double now)
+    {
         _activeSince = now;
         _activeBefore = view;
         _activeSnapshot = Snapshot(goal.Id, view, now);
@@ -388,6 +406,7 @@ internal sealed class UtilityHost
             .Set("observed", JsPlain.FromPlain(_dispatch.Engine, observed))
             .Set("events", events)
             .Set("planStatus", _planner.Plan?.Status ?? null)
+            .Set("planReason", _planner.Plan?.Reason ?? null)
             .Build();
     }
 

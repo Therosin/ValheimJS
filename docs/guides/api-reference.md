@@ -28,6 +28,8 @@ has the exact signatures.
 | [`fs`](#fs) | sandboxed data files |
 | [`assets`](#assets) | read-only files shipped with the plugin |
 | [`db`](#db) | per-plugin document collections |
+| [`web`](web.md) | allowlisted HTTP requests and streaming |
+| [`llm`](llm.md) | OpenAI-compatible language model requests |
 
 End-to-end NPC examples live in [NPCs and AI](npc-ai.md).
 

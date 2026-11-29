@@ -107,7 +107,9 @@ at most eight queued chunks, and the host drains at most 32 web events per tick.
 full the reader waits for the host, applying backpressure rather than dropping chunks. The default
 total timeout is 30 seconds, configurable from 1 to 600,000 milliseconds; it includes time spent
 waiting for the consumer. Request bodies are limited to 256 KiB and buffered responses to 1 MiB.
-Streamed responses have no total byte limit, but are subject to the timeout and bounded queue. A
+Streamed responses have no total byte limit by default, but are subject to the timeout and bounded queue.
+Set `maxStreamedBytes` on the handle defaults or per call to cap raw response bytes; exceeding it
+rejects the operation. A
 plugin can have at most eight operations pending, and a process
 at most 64. Pending operations are cancelled on plugin unload or host shutdown.
 

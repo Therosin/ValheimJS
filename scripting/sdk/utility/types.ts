@@ -55,6 +55,8 @@ export interface UtilityFeedbackContext {
     readonly observed: Readonly<Record<string, number>>;
     readonly events: readonly UtilityEvent[];
     readonly planStatus: PlanStatus | null;
+    /** Native plan failure or cancellation reason, when a plan was attached. */
+    readonly planReason: string | null;
 }
 
 export type UtilityFeedback = (context: UtilityFeedbackContext) => UtilityAdjustments;

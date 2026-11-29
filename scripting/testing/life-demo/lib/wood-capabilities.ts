@@ -121,6 +121,8 @@ export function registerWoodCapabilities(): void {
             return {
                 available: drops >= amount(params) || !!tree(view),
                 requires,
+                // A planning estimate: harvest drops are random. The action succeeds only
+                // after the requested amount is actually present in inventory.
                 provides: { Wood: amount(params) }, cost: 5
             };
         },
@@ -162,7 +164,7 @@ export function woodPlanInventory(actor: ValheimBaseNPC): Record<string, number>
     const recipe = axeRecipe();
     if (recipe?.station) {
         const check = npc.canCraft(actor, recipe.name);
-        if (!check.blockedBy.some(block => block.code === "station-missing" || block.code === "station-level" || block.code === "body-lost")) {
+        if (!check.blockedBy.some(block => block.code === "station-missing" || block.code === "station-unusable" || block.code === "station-level" || block.code === "body-lost" || block.code === "no-inventory" || block.code === "invalid-recipe" || block.code === "recipe-missing" || block.code === "native-unavailable")) {
             result[`station:${recipe.station.prefab}:${recipe.station.requiredLevel}`] = 1;
         }
     }

@@ -8,6 +8,7 @@ internal static class NpcProbe
         try
         {
             ActionLifecycle();
+            PendingPickLifecycle();
             DeadStickiness();
             WaitDeadline();
             InventoryPayload();
@@ -22,6 +23,24 @@ internal static class NpcProbe
             Console.Error.WriteLine("FAIL: npc probe: " + exception);
             return 1;
         }
+    }
+
+    private static void PendingPickLifecycle()
+    {
+        var state = new NpcActionState();
+        state.Issue(NpcAction.Pick("target"), 1f, 0f);
+        if (state.ReportPickAttempt(false, "ownership-pending") || !state.IsInFlight || state.TakeSettlements().Count != 0)
+            throw new InvalidOperationException("pending ownership must not settle pick");
+        if (!state.ReportPickAttempt(true, null) || state.ReportPickAttempt(true, null))
+            throw new InvalidOperationException("confirmed pick must settle exactly once");
+        var completed = state.TakeSettlements();
+        if (completed.Count != 1 || completed[0].Status != "arrived")
+            throw new InvalidOperationException("confirmed pick did not report success");
+        state.Issue(NpcAction.Pick("other"), 2f, 0f);
+        state.ReportPickAttempt(false, "ownership-pending");
+        state.Issue(NpcAction.Stop, 3f, 0f);
+        if (state.ReportPickAttempt(true, null) || state.TakeSettlements().Count != 1)
+            throw new InvalidOperationException("cancelled pending pick accepted late completion");
     }
 
     private static void ActionLifecycle()

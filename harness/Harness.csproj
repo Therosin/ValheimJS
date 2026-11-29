@@ -34,6 +34,7 @@
     <Compile Include="..\src\Core\NetworkSync.cs" LinkBase="Shared\Core" />
     <Compile Include="..\src\World\WorldMessages.cs" LinkBase="Shared\World" />
     <Compile Include="..\src\World\ResourceIntents.cs" LinkBase="Shared\World" />
+    <Compile Include="..\src\World\Npc\NpcOwnership.cs" LinkBase="Shared\World" />
     <Compile Include="..\src\World\WorldRelevancy.cs" LinkBase="Shared\World" />
     <Compile Include="..\src\Core\SpawnHandleTable.cs" LinkBase="Shared\Core" />
     <Compile Include="..\src\Networking\IRpcTransport.cs" LinkBase="Shared\Networking" />

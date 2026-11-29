@@ -6,6 +6,8 @@ export interface WebRequestOptions {
     timeoutMs?: number;
     /** Stream response text rather than buffering it. Defaults to true when a data listener is registered. */
     stream?: boolean;
+    /** Maximum raw response bytes in streaming mode; omitted means no total byte limit. */
+    maxStreamedBytes?: number;
 }
 
 export interface WebResponse {

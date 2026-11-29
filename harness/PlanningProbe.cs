@@ -47,6 +47,8 @@ internal static class PlanningProbe
             AiNative.Resolve = (_, _, _, name, args, _) =>
             {
                 _nativeCalls++;
+                if (_nativeMode == "ownership-pending")
+                    return AiNativeResult.Fail("ownership-pending");
                 if (_nativeMode == "pending" && _nativeCalls <= 2)
                 {
                     return AiNativeResult.Pending();
@@ -89,6 +91,13 @@ internal static class PlanningProbe
                 Assert(Tick(host, id, 2) == "running:1:", "native advance");
                 Assert(Tick(host, id, 3) == "success:2:", "native completion");
                 Assert(Tick(host, id, 4) == "success:2:", "terminal immutable");
+
+                _nativeMode = "ownership-pending";
+                var waiting = host.DispatchTo("probe", "native", "{}") ?? "null";
+                for (var i = 0; i < 40; i++)
+                    Assert(Tick(host, waiting, i) == "running:0:", "ownership wait settled prematurely");
+                Assert(host.DispatchTo("probe", "cancel", JsonConvert.SerializeObject(new { id = JsonConvert.DeserializeObject<string>(waiting) })) == "true", "pending plan cancel");
+                Assert(Tick(host, waiting, 41) == "cancelled:0:plugin-cancel", "pending plan settled after cancel");
 
                 _nativeMode = "fail";
                 _nativeCalls = 0;

@@ -59,6 +59,11 @@ internal static class CapabilityIntegrationProbe
             var interrupted = Read(host, "first", "utilityInterrupt");
             Assert((string?)interrupted["result"] == "preempted" && (string?)interrupted["plan"] == "cancelled" && (string?)interrupted["current"] == "alarm",
                 "urgent goal did not preempt the generated plan: " + interrupted);
+            var submitted = Read(host, "first", "utilitySubmitted");
+            Assert((string?)submitted["status"] == "success" && (int?)submitted["settlements"] == 1 && (int?)submitted["snapshots"] == 2,
+                "submitted utility plan did not settle exactly once: " + submitted);
+            var lifecycle = Read(host, "first", "utilitySubmittedLifecycle");
+            Assert((bool?)lifecycle["ok"] == true, "submitted utility lifecycle: " + lifecycle);
             Assert(!log.Errors.Any(), "runtime errors: " + string.Join("; ", log.Errors));
             Console.WriteLine("PASS: bundled SDK capability generation, execution, replanning, failure bounds and plugin isolation");
             return 0;
@@ -108,6 +113,8 @@ internal static class CapabilityIntegrationProbe
               defaults: { amount: 2 }, describe: p => ({ consumes: { wood: p.amount }, provides: { axe: 1 } }),
               tick: (_ctx, p) => { calls.push('make'); parameters = p.amount === 2; if (failMake) return {status:'failure',reason:'unavailable'}; stock.wood -= p.amount; stock.axe++; return 'success'; }
             });
+            registerCapability('lifecycleRunning', {defaults:{}, describe:()=>({}), tick:()=> 'running'});
+            registerCapability('lifecycleFail', {defaults:{}, describe:()=>({}), tick:()=> ({status:'failure',reason:'broken'})});
             planner = new Planner({}, {});
           },
           start() {
@@ -161,6 +168,88 @@ internal static class CapabilityIntegrationProbe
             utility.tick(view,1000); alarm=true; utility.tick(view,1010);
             const output={result,plan:handle.planStatus,current:utility.current}; utility.dispose();
             return output;
+          },
+          utilitySubmitted() {
+            stock.wood=2; stock.axe=0; failMake=false;
+            let settlements=0, snapshots=0;
+            const utility = new UtilityAI({actor:{}, snapshot: () => { snapshots++; return {axe:stock.axe}; },
+              feedback:[{id:'observe', adjust:()=>{settlements++; return {};}}]});
+            const plan=utility.generatePlan({name:'make axe',steps:[{name:'make',action:'make',params:{amount:2}}]}, {...stock}, view);
+            const submitted=utility.submitPlan(plan,{snapshot:()=>({...stock})});
+            for(let i=0;i<10 && submitted.planStatus!=='success' && submitted.planStatus!=='failure';i++) utility.tick(view,1000+i*100);
+            const status=utility.lastOutcome?.status ?? null;
+            utility.dispose();
+            return {status,settlements,snapshots};
+          },
+          utilitySubmittedLifecycle() {
+            const errors=[];
+            function check(value, message) { if (!value) errors.push(message); }
+            function fixture(goals=[]) {
+              const outcomes=[];
+              const utility = new UtilityAI({actor:{}, goals, planner:{replanMs:5},
+                snapshot:()=>({}), feedback:[{id:'track',adjust:outcome=>{outcomes.push({id:outcome.goal.id,status:outcome.status,planStatus:outcome.planStatus,planReason:outcome.planReason});return {};}}]});
+              function submit(action='lifecycleRunning') {
+                const plan=utility.generatePlan({name:action,steps:[{name:action,action}]},{},view);
+                return utility.submitPlan(plan,{snapshot:()=>({})});
+              }
+              return {utility,outcomes,submit};
+            }
+            function own(f, plan) { return f.outcomes.filter(outcome=>outcome.id===plan.id); }
+            {
+              const f=fixture(), plan=f.submit('lifecycleFail');
+              for(let i=0;i<20 && plan.planStatus!=='failure';i++) f.utility.tick(view,1000+i*10);
+              f.utility.tick(view,1300); const out=own(f,plan);
+              check(plan.planStatus==='failure' && out.length===1 && out[0].status==='failure' && out[0].planReason==='broken','failure: '+JSON.stringify(out));
+              f.utility.dispose(); plan.release();
+            }
+            {
+              const f=fixture(), plan=f.submit(); f.utility.tick(view,1000); plan.cancel('user-stop');
+              f.utility.tick(view,1010); f.utility.tick(view,1020); const out=own(f,plan);
+              check(out.length===1 && out[0].status==='preempted' && out[0].planStatus==='cancelled' && out[0].planReason==='user-stop','active cancellation: '+JSON.stringify(out));
+              f.utility.dispose(); plan.release();
+            }
+            {
+              const f=fixture(), plan=f.submit(); f.utility.tick(view,1000); plan.release(); f.utility.tick(view,1010);
+              const out=own(f,plan); check(out.length===1 && out[0].status==='preempted' && out[0].planReason==='released','active release: '+JSON.stringify(out));
+              f.utility.dispose(); check(own(f,plan).length===1,'active release settled twice');
+            }
+            {
+              let alarm=false;
+              const f=fixture([{id:'alarm',urgent:true,eligible:()=>alarm,score:()=>100,tick:()=> 'running'}]), plan=f.submit();
+              f.utility.tick(view,1000); alarm=true; f.utility.tick(view,1010); const out=own(f,plan);
+              check(out.length===1 && out[0].status==='preempted' && out[0].planReason==='preempted' && f.utility.current==='alarm','urgent preemption: '+JSON.stringify(out));
+              f.utility.dispose(); check(own(f,plan).length===1,'preemption settled twice'); plan.release();
+            }
+            for(const how of ['reset','dispose']) {
+              const f=fixture(), plan=f.submit(); f.utility.tick(view,1000); f.utility[how](); const out=own(f,plan);
+              check(out.length===1 && out[0].status==='preempted' && out[0].planReason==='preempted',how+': '+JSON.stringify(out));
+              if(how==='reset') { check(f.utility.lastOutcome===null,'reset did not clear lastOutcome'); f.utility.dispose(); }
+              check(own(f,plan).length===1,how+' settled twice'); plan.release();
+            }
+            {
+              const f=fixture(), plan=f.submit(); plan.cancel('before-start'); f.utility.tick(view,1000);
+              check(own(f,plan).length===0 && f.utility.lastOutcome===null,'pending cancellation emitted feedback'); f.utility.dispose(); plan.release();
+            }
+            {
+              const f=fixture(), plan=f.submit(); plan.release(); f.utility.tick(view,1000);
+              check(own(f,plan).length===0,'pending release emitted feedback'); f.utility.dispose();
+            }
+            {
+              const f=fixture(), plan=f.submit(); f.utility.dispose();
+              check(plan.planStatus==='cancelled' && own(f,plan).length===0,'pending disposal'); plan.release();
+            }
+            {
+              const f=fixture(), first=f.submit(), second=f.submit();
+              check(first.planStatus==='cancelled' && first.reason==='superseded' && own(f,first).length===0,'pending replacement');
+              f.utility.reset(); check(second.planStatus==='cancelled' && own(f,second).length===0,'pending reset');
+              f.utility.dispose(); first.release(); second.release();
+            }
+            {
+              const f=fixture(), first=f.submit(); f.utility.tick(view,1000); const second=f.submit(); f.utility.tick(view,1010);
+              check(own(f,first).length===1 && own(f,first)[0].status==='preempted','active replacement');
+              f.utility.dispose(); check(own(f,first).length===1 && own(f,second).length===1,'replacement settlement count'); first.release(); second.release();
+            }
+            return {ok:errors.length===0, errors};
           },
           permanentFailure() {
             stock.wood=2; stock.axe=0; calls.length=0; failMake=true;

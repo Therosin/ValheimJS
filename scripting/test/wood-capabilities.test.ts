@@ -13,16 +13,18 @@ test("wood capabilities describe finite drops and confirm acquired inventory", (
         available: true, items: [] as unknown[], count: (name: string) => name === "Wood" ? wood : 0,
         equip: () => ({ ok: true })
     };
-    const recipe = {
+    const recipe: { name: string; supported: boolean; output: { prefab: string; amount: number }; ingredients: { prefab: string; amount: number }[]; station: { prefab: string; requiredLevel: number } | null } = {
         name: "Recipe_AxeStone", supported: true, output: { prefab: "AxeStone", amount: 1 },
         ingredients: [{ prefab: "Wood", amount: 5 }, { prefab: "Stone", amount: 4 }], station: null
     };
+    let blockers: { code: string }[] = [];
     (globalThis as { __vjs_context?: unknown }).__vjs_context = {
         host: { api: {
             planning: { capabilityRegister: (id: string, _defaults: unknown, describe: typeof descriptions extends Map<string, infer F> ? F : never) => descriptions.set(id, describe) },
             npc: {
                 inventory: () => inventory, recipesFor: () => [recipe], reserveResource: () => true,
-                releaseResource: () => true, interact: () => { wood += 3; return { ok: true }; }
+                releaseResource: () => true, interact: () => { wood += 3; return { ok: true }; },
+                craftCheck: () => ({ blockedBy: blockers, missing: { ingredients: [], station: null } })
             }
         } }
     };
@@ -50,4 +52,11 @@ test("wood capabilities describe finite drops and confirm acquired inventory", (
     expect(harvest.tick({ ...harvesting, view: noTarget, now: 3000 }, { amount: 10 })).toBe("running");
     expect(harvest.tick({ ...harvesting, view: noTarget, now: 8000 }, { amount: 10 })).toEqual({ status: "failure", reason: "no-harvest-target" });
     expect(woodPlanInventory({} as never)).toEqual({ AxeStone: 1 });
+    recipe.station = { prefab: "forge", requiredLevel: 2 };
+    blockers = [{ code: "missing-ingredient" }];
+    expect(woodPlanInventory({} as never)["station:forge:2"]).toBe(1);
+    for (const code of ["station-missing", "station-unusable", "station-level", "body-lost", "no-inventory", "native-unavailable"]) {
+        blockers = [{ code }];
+        expect(woodPlanInventory({} as never)["station:forge:2"]).toBeUndefined();
+    }
 });

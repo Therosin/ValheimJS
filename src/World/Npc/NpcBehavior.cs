@@ -29,6 +29,8 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
     private float _now;
 
     private readonly NpcActionState _state;
+    private string? _pendingPickTarget;
+    private string? _pendingPickRequester;
     private bool _bound;
     private NpcPerception? _perception;
     private float _perceptionAt = -1f;
@@ -158,6 +160,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
     {
         if (obj.Character != null && obj.Character.IsDead())
         {
+            CancelPendingPick();
             _state.MarkDead();
             obj.Moving = false;
             return;
@@ -175,6 +178,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
         var ai = obj.AI;
         if (ai == null)
         {
+            CancelPendingPick();
             obj.Moving = false;
             if (_state.IsInFlight)
             {
@@ -190,14 +194,19 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
         if (_state.Action.Kind == NpcActionKind.Pick && _state.IsInFlight)
         {
             _state.Resume();
-            if (VjsActions.Pick(obj, _state.Action.TargetId ?? "", out var reason))
+            var target = _state.Action.TargetId ?? "";
+            var requester = obj.Handle + ":pick-action:" + _state.Sequence;
+            var picked = VjsActions.Pick(obj, target, out var reason, requester);
+            if (!picked && reason == "ownership-pending")
             {
-                _state.Settle(NpcActionStatus.Arrived, null);
+                _pendingPickTarget = target;
+                _pendingPickRequester = requester;
             }
             else
             {
-                _state.Settle(NpcActionStatus.Failed, reason);
+                CancelPendingPick();
             }
+            _state.ReportPickAttempt(picked, reason);
             return;
         }
 
@@ -398,6 +407,20 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
         return _perception;
     }
 
+    private void CancelPendingPick()
+    {
+        if (_pendingPickTarget != null && _pendingPickRequester != null)
+            NpcOwnership.ReleaseTarget(_pendingPickTarget, _pendingPickRequester);
+        _pendingPickTarget = null;
+        _pendingPickRequester = null;
+    }
+
+    private void IssueAction(NpcAction action, float now, float startDistance)
+    {
+        CancelPendingPick();
+        _state.Issue(action, now, startDistance);
+    }
+
     public CommandResult Command(WorldObject obj, string command, object?[] args)
     {
         var ai = obj.AI;
@@ -424,16 +447,16 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
                 }
 
                 var action = NpcAction.MoveTo(x, y, z, args.Length > 3 && Convert.ToBoolean(args[3]));
-                _state.Issue(action, now, Horizontal(obj.Position, action));
+                IssueAction(action, now, Horizontal(obj.Position, action));
                 ai?.GoTo(new Vector3((float)x, (float)y, (float)z), ArriveDistance, action.Run);
                 return CommandResult.Success;
             }
             case "idle":
-                _state.Issue(NpcAction.Idle, now, 0f);
+                IssueAction(NpcAction.Idle, now, 0f);
                 ai?.ClearIntent();
                 return CommandResult.Success;
             case "stop":
-                _state.Issue(NpcAction.Stop, now, 0f);
+                IssueAction(NpcAction.Stop, now, 0f);
                 ai?.ClearIntent();
                 return CommandResult.Success;
             case "wait" when args.Length >= 1:
@@ -444,7 +467,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
                     return CommandResult.Fail("invalid-duration");
                 }
 
-                _state.Issue(NpcAction.Wait(Math.Clamp(seconds, 0d, 3600d)), now, 0f);
+                IssueAction(NpcAction.Wait(Math.Clamp(seconds, 0d, 3600d)), now, 0f);
                 ai?.ClearIntent();
                 return CommandResult.Success;
             }
@@ -458,7 +481,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
                     return CommandResult.Fail("invalid-target");
                 }
 
-                _state.Issue(NpcAction.LookAt(x, y, z), now, 0f);
+                IssueAction(NpcAction.LookAt(x, y, z), now, 0f);
                 ai?.LookAtPoint(new Vector3((float)x, (float)y, (float)z));
                 return CommandResult.Success;
             }
@@ -470,7 +493,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
                     return CommandResult.Fail("invalid-target");
                 }
 
-                _state.Issue(NpcAction.Face(handle), now, 0f);
+                IssueAction(NpcAction.Face(handle), now, 0f);
                 ai?.Face(handle);
                 return CommandResult.Success;
             }
@@ -482,7 +505,7 @@ internal sealed class NpcBehavior : IWorldBehavior, INpcSenses, INpcActions, INp
                     return CommandResult.Fail("invalid-target");
                 }
 
-                _state.Issue(NpcAction.Pick(handle), now, 0f);
+                IssueAction(NpcAction.Pick(handle), now, 0f);
                 ai?.ClearIntent();
                 return CommandResult.Success;
             }

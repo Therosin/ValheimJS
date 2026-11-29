@@ -132,6 +132,8 @@ internal sealed class PlannerHost
     internal Action<GoalMeta, JsValue, double>? EnterHook { get; set; }
 
     internal Action<GoalMeta, JsValue, double, string>? ExitHook { get; set; }
+    internal Action<GoalMeta, JsValue, double>? ExternalEnterHook { get; set; }
+    internal Action<GoalMeta, JsValue, double, string>? ExternalExitHook { get; set; }
 
     internal PlanHost? Plan => _plan;
 
@@ -194,7 +196,8 @@ internal sealed class PlannerHost
         if (plan != null && plan.IsTerminal &&
             (_externalPlan || (plan.IsGenerated && !active.HasTick && active.BehaviourTree == null)))
         {
-            Finish(plan.Status == "success" ? "success" : "failure", now);
+            Finish(plan.Status == "success" ? "success" :
+                plan.Status == "cancelled" ? "preempted" : "failure", now);
             _lastTickNow = now;
             return activeId;
         }
@@ -247,7 +250,8 @@ internal sealed class PlannerHost
 
     internal void SubmitPlan(string id, PlanHost plan)
     {
-        if (plan.Status != "idle") throw new InvalidOperationException("planning: only a new plan can be submitted.");
+        if (plan.Status != "idle")
+            throw new InvalidOperationException("planning: only a new plan can be submitted.");
         if (ReferenceEquals(_plan, plan) || (_pendingPlan != null && ReferenceEquals(_pendingPlan.Value.Plan, plan)))
             throw new InvalidOperationException("planning: plan is already scheduled.");
         plan.ClaimScheduler(this);
@@ -356,6 +360,12 @@ internal sealed class PlannerHost
                 _activeSince = now;
                 _lastReplan = now;
                 SetPlan(pending.Id, pending.Plan);
+                try
+                { ExternalEnterHook?.Invoke(_active, view, now); } catch (Exception exception)
+                {
+                    Dispatch("log", $"plan '{pending.Id}' enter failed: {exception.Message}");
+                    Finish("failure", now);
+                }
                 return;
             }
         }
@@ -365,9 +375,8 @@ internal sealed class PlannerHost
             if (now > requested.Value.Until)
             {
                 _requested = null;
-            }
-            else if (_goals.TryGetValue(requested.Value.Id, out var goal) &&
-                     Eligible(goal, view, now))
+            } else if (_goals.TryGetValue(requested.Value.Id, out var goal) &&
+                       Eligible(goal, view, now))
             {
                 Start(goal, view, now);
                 return;
@@ -384,12 +393,10 @@ internal sealed class PlannerHost
         if (_selectOverride != null)
         {
             selected = _selectOverride(candidates, view, now);
-        }
-        else if (_options.HasSelect)
+        } else if (_options.HasSelect)
         {
             selected = SelectScript(candidates, view, now);
-        }
-        else
+        } else
         {
             selected = Best(candidates).Id;
         }
@@ -430,8 +437,7 @@ internal sealed class PlannerHost
 
             EnterHook?.Invoke(goal, view, now);
             Dispatch("enter", goal.Id, view, now, null, PlanStatus(), PlanReason(), PlanStepIndex());
-        }
-        catch (Exception exception)
+        } catch (Exception exception)
         {
             Dispatch("log", $"goal '{goal.Id}' enter failed: {exception.Message}");
             Finish("failure", now);
@@ -451,8 +457,13 @@ internal sealed class PlannerHost
         _externalPlan = false;
         if (external)
         {
-            if (_plan != null && !_plan.IsTerminal) _plan.Cancel(reason);
-            SetPlan(null, null);
+            try
+            {
+                if (_plan != null && !_plan.IsTerminal)
+                    _plan.Cancel(reason);
+                if (!_lastView.IsUndefined() && !_lastView.IsNull())
+                    ExternalExitHook?.Invoke(goal, _lastView, now, reason);
+            } finally { SetPlan(null, null); }
             return;
         }
         if (goal.CooldownMs > 0)
@@ -466,12 +477,10 @@ internal sealed class PlannerHost
             {
                 Dispatch("exit", goal.Id, _lastView, now, reason, PlanStatus(), PlanReason(), PlanStepIndex());
             }
-        }
-        catch (Exception exception)
+        } catch (Exception exception)
         {
             Dispatch("log", $"goal '{goal.Id}' exit failed: {exception.Message}");
-        }
-        finally
+        } finally
         {
             if (!_lastView.IsUndefined() && !_lastView.IsNull())
             {

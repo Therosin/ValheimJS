@@ -237,7 +237,8 @@ export class UtilityAI {
             }
             case "snapshot": {
                 if (this.options.snapshot === undefined) return {};
-                return this.options.snapshot(this.goalContext(this.goal(args[0])!, args));
+                const goal = this.goal(args[0]) ?? { id: String(args[0]), score: () => 0 };
+                return this.options.snapshot(this.goalContext(goal, args));
             }
             case "random":
                 return this.options.random?.() ?? Math.random();

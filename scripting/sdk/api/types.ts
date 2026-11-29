@@ -340,7 +340,7 @@ export interface NpcSensed {
     verbs?: string[];
     /** Capabilities required from the actor (`chop`, `pickaxe`, `player`). */
     requires?: string[];
-    /** Prefab/item names this target can yield. */
+    /** Possible prefab/item names; actual drops and quantities may vary. */
     gives?: string[];
     /** Prefab/item names this target consumes, such as raw food at a cooking station. */
     inputs?: string[];
@@ -387,7 +387,7 @@ export interface NpcAffordances {
     playerOnly: boolean;
     reason: string | null;
     verbs: string[];
-    /** Expected item prefab names when this target is harvested or taken. */
+    /** Possible item prefab names, not a guarantee of drops or quantities. */
     gives: string[];
     /** Tool/damage capabilities needed to use the target. */
     requires: string[];

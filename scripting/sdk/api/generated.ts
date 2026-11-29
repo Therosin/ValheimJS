@@ -900,7 +900,7 @@ export interface PlanningApi {
      */
     plannerTick(id: string, view: unknown, now: number): string | null;
     /**
-     * Goals whose current prerequisites are satisfied.
+     * Scored planner candidates available for selection.
      */
     utilityAvailable(id: string, view: unknown, now: number): { goal: string; score: number }[];
     /**
