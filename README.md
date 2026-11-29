@@ -30,7 +30,7 @@ TypeScript plugin ──bun──► <name>/{shared,server,client}.js ──► 
 
 Plugin id: `com.svaltek.valheimjs` · JS API version: `1`
 
-**Writing plugins?** Start at [`docs/guides/`](docs/guides/README.md) — it is written for plugin
+**Writing plugins?** Start at [`docs/guide/`](docs/guide/index.md) or browse the [documentation site](https://theros.dev/ValheimJS/) — it is written for plugin
 authors only (TypeScript, no engine internals). This README is for working on the runtime itself.
 
 ## Layout
@@ -57,7 +57,7 @@ authors only (TypeScript, no engine internals). This README is for working on th
 | `scripting/plugins/` | shipped plugin sources (empty by default) |
 | `scripting/testing/` | development/test plugin sources; never packaged |
 | `scripting/testing-optional/` | optional development-only tools; not packaged |
-| `docs/guides/` | modder-facing guides |
+| `docs/` | VitePress docsite (`guide/`, `npc/`, `api/`, `runtime/`) |
 | `harness/` | net8 console running the real host code without Unity |
 
 ### Runtime data (next to the game executable)
@@ -81,7 +81,7 @@ Root is `PluginRoot` in `BepInEx/config/com.svaltek.valheimjs.cfg` (defaults to
 Shared code runs on both processes, followed by the selected client/server entry. A player host
 uses the client branch. C# startup modules and Harmony patches use [Shared], [ServerOnly], and
 [ClientOnly]; bindings are filtered before construction. Read
-[Process branches](docs/guides/process-branches.md) for configuration, lifecycle and gate examples.
+[Process branches](docs/guide/process-branches.md) for configuration, lifecycle and gate examples.
 
 ## Build and deploy
 
@@ -226,7 +226,7 @@ Violations surface as a normal hook error (`plugin disabled`), not a hung server
 Commands await asynchronous validation/execution. Setup, teardown, RPC responders and command
 help must be synchronous. Ordinary event-hook promise results are ignored; handle asynchronous
 errors in your own code. Timers and promise jobs preserve plugin context; see
-[Plugin anatomy](docs/guides/plugin-anatomy.md#lifecycle) for the distinct failure paths.
+[Plugin anatomy](docs/guide/plugin-anatomy.md#lifecycle) for the distinct failure paths.
 
 ## Design notes
 
@@ -238,7 +238,7 @@ errors in your own code. Timers and promise jobs preserve plugin context; see
 - Bindings adapt JS calls; game integration also lives in hooks, transport and connection adapters.
   The scripting host and native service cores run independently of Unity in `harness/`.
 
-See the [documentation index](docs/README.md) and [runtime ownership](docs/runtime.md) for the
+See the [documentation site home](docs/index.md) ([published on GitHub Pages](https://theros.dev/ValheimJS/)) and [runtime ownership](docs/runtime/index.md) for the
 current source map, verification coverage and limits.
 
 ## Troubleshooting
