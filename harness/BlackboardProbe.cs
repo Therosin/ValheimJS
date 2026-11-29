@@ -155,6 +155,21 @@ internal static class BlackboardProbe
                                 sharedKept: api.drop(shared) === false
                             };
                         },
+                        watchShared: function () {
+                            api.set("value", "private", "@local/probe:isolation");
+                            return api.onChange("value", function (key, value, oldValue, channel) {
+                                api.set("lastShared", [value, oldValue, channel], null);
+                            }, "@shared/probe:isolation");
+                        },
+                        readSharedChange: function () {
+                            return api.get("lastShared", null);
+                        },
+                        readLocal: function () {
+                            return api.get("value", "@local/probe:isolation");
+                        },
+                        unwatchShared: function (_ctx, id) {
+                            return api.off(id);
+                        },
                         boardMiddleware: function () {
                             var channel = "@local/probe:middleware";
                             var changes = [];
@@ -189,6 +204,24 @@ internal static class BlackboardProbe
                 })();
                 """);
 
+            var peer = Path.Combine(root, "plugins", "peer");
+            Directory.CreateDirectory(peer);
+            File.WriteAllText(Path.Combine(peer, "manifest.ini"), "name=peer\napiVersion=1\n");
+            File.WriteAllText(Path.Combine(peer, "shared.js"), """
+                (function () {
+                    var api = globalThis.__vjs_context.host.api.board;
+                    globalThis.__vjs_plugin = { __vjsPlugin: 'object', value: {
+                        setup: function () {},
+                        tryForeignOff: function (_ctx, id) { return api.off(id); },
+                        hasLocal: function () { return api.has("value", "@local/probe:isolation"); },
+                        writeShared: function (_ctx, value) {
+                            api.set("value", value, "@shared/probe:isolation");
+                            return api.get("value", "@shared/probe:isolation");
+                        }
+                    }};
+                })();
+                """);
+
             var log = new ProbeLog();
             var host = new JsHost(root, ProcessSide.Client, log, bindingFilter: type => type == typeof(BoardBindings));
             try
@@ -213,6 +246,20 @@ internal static class BlackboardProbe
                        boardScopes.Contains("\"afterDrop\":null") && boardScopes.Contains("\"sharedKept\":true"),
                     "board scopes: " + boardScopes);
 
+                var subscription = host.DispatchTo("probe", "watchShared", "{}");
+                Assert(int.TryParse(subscription, out var subscriptionId) && subscriptionId > 0, "shared subscription missing");
+                Assert(host.DispatchTo("probe", "readLocal", "{}") == "\"private\"", "owner could not read its local state");
+                Assert(host.DispatchTo("peer", "hasLocal", "{}") == "false", "peer could see another plugin's local state");
+                Assert(host.DispatchTo("peer", "tryForeignOff", subscription) == "false", "peer removed another plugin's subscription");
+                Assert(host.DispatchTo("peer", "writeShared", "17") == "17", "peer could not write shared state");
+                var deliveredChange = host.DispatchTo("probe", "readSharedChange", "{}") ?? "null";
+                Assert(JToken.DeepEquals(JToken.Parse(deliveredChange), new JArray(17, JValue.CreateNull(), "probe:isolation")),
+                    "shared callback did not receive the value, old value and channel: " + deliveredChange);
+                Assert(host.DispatchTo("probe", "unwatchShared", subscription) == "true", "owner could not remove shared subscription");
+                Assert(host.DispatchTo("peer", "writeShared", "18") == "18", "shared state was lost when the subscriber left");
+                Assert(host.DispatchTo("probe", "readSharedChange", "{}") == deliveredChange,
+                    "shared callback ran after the owner unsubscribed");
+
                 var boardMiddleware = host.DispatchTo("probe", "boardMiddleware", "{}") ?? "null";
                 var middlewareJson = JObject.Parse(boardMiddleware);
                 var middlewareChanges = middlewareJson["changes"]!.Values<string>().ToList();
@@ -228,6 +275,7 @@ internal static class BlackboardProbe
             finally
             {
                 host.Dispose();
+                Blackboard.Global.Channels.Remove("probe:isolation");
             }
         }
         finally

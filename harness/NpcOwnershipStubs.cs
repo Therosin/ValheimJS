@@ -77,9 +77,14 @@ public sealed class Container
     public ZNetView? View;
     public int LoadCount;
     public int SaveCount;
+    public bool ThrowOnLoad;
     public bool IsInUse() => InUse;
     public ZNetView? GetComponent<T>() where T : class => typeof(T) == typeof(ZNetView) ? View : null;
-    private bool Load() { LoadCount++; return true; }
+    private void Load()
+    {
+        LoadCount++;
+        if (ThrowOnLoad) throw new InvalidOperationException("Simulated container load failure.");
+    }
     private void Save() { SaveCount++; if (View != null) View.Data.DataRevision++; }
 }
 public sealed class Pickable { }
