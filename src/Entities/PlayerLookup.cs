@@ -66,8 +66,11 @@ public static class PlayerLookup
 
             var uid = player.GetPlayerID();
             // Transient leftovers (a disconnecting character, the server's own uid-0 entry)
-            // must not look like a newly spawned player; only live peers and the local player count.
-            if (uid == 0 || (player != global::Player.m_localPlayer && !known.Contains(uid)) ||
+            // must not look like a newly spawned player. On the authority, connected peers are
+            // the truth; on a client, GetPeers() only returns the server connection, so remote
+            // players would be wrongly dropped there and no membership filter is applied.
+            if (uid == 0 || (GameEnvironment.IsServer() &&
+                             player != global::Player.m_localPlayer && !known.Contains(uid)) ||
                 !seen.Add(uid))
             {
                 continue;

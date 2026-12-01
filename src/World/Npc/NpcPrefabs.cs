@@ -23,8 +23,43 @@ internal static class NpcPrefabs
     private static GameObject? _container;
     private static ZNetScene? _scene;
     private static readonly Dictionary<string, IReadOnlyList<string>> StartingItems = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, NpcDefinition> Definitions = new(StringComparer.Ordinal);
 
     internal static string PrefabName(string kind) => "vjs_npc_" + kind;
+
+    /// <summary>
+    /// The native body for a kind name is built once per scene and shared. A second plugin
+    /// registering the same kind name may share it only when the body definition matches
+    /// exactly; a conflicting definition would silently drop the second plugin's body settings
+    /// and starting items. Throws naming the kind when the definitions disagree.
+    /// </summary>
+    internal static void EnsureBodyAvailable(NpcDefinition definition)
+    {
+        var name = PrefabName(definition.Kind);
+        if (Definitions.TryGetValue(name, out var existing))
+        {
+            if (!string.Equals(BodySignature(existing), BodySignature(definition), StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"npc: kind '{definition.Kind}' is already registered with a different body " +
+                    "(prefab, faction, items, sensors or combat settings differ); " +
+                    "choose a different kind name");
+            }
+
+            return;
+        }
+
+        Definitions[name] = definition;
+    }
+
+    private static string BodySignature(NpcDefinition definition) =>
+        string.Join("|", definition.Prefab, definition.Human, definition.Faction ?? "",
+            definition.AutoEngage, definition.AutoOpenDoors, string.Join(";", definition.Items),
+            definition.Sensors.Radius, definition.Sensors.Hearing, definition.Sensors.Max,
+            definition.Sensors.ViewRange, definition.Sensors.ViewAngle, definition.Sensors.LineOfSight,
+            definition.Sensors.IncludePlayers, definition.Sensors.IncludeCreatures,
+            definition.Sensors.IncludeTamed, definition.Sensors.IncludeNpcs,
+            definition.Sensors.IncludeDead, definition.Sensors.ObjectRadius, definition.Sensors.ObjectMax);
 
     internal static IReadOnlyList<string> StartingItemsFor(string objectName)
     {
@@ -45,6 +80,7 @@ internal static class NpcPrefabs
         {
             _scene = scene;
             StartingItems.Clear();
+            Definitions.Clear();
             if (_container != null)
             {
                 UnityEngine.Object.Destroy(_container);

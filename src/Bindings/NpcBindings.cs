@@ -791,6 +791,10 @@ internal sealed class NpcBindings : JsBindings
             throw new InvalidOperationException($"npc: kind '{kind}' is already registered");
         }
 
+        // The native body prefab is shared per kind name; a conflicting second definition would
+        // silently lose its body settings. Refuse here, where the JS caller sees the error.
+        NpcPrefabs.EnsureBodyAvailable(definition);
+
         var manager = WorldManager.Instance ?? throw new InvalidOperationException("npc: world manager is not running");
         manager.RegisterKind(new WorldKind
         {
