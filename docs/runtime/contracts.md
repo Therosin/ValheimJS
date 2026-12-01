@@ -36,6 +36,11 @@ Two consequences for plugins:
 - **Client plugins** own their local player's inventory and can observe their own local events
   (`onPlayerPickup`, `onItemAdded`, `onContainerOpened`) that the server can never see.
 
+**Mob ownership transfers.** Vanilla moves a mob's ZDO ownership to the player engaging it, so
+mob AI and death (`Character.OnDeath`) execute on that player's client — the authority only
+simulates mobs nobody is fighting. Server plugins needing authoritative kill counts therefore
+observe `onCharacterDied` in their client branch and relay it over `net`.
+
 ### Owner-relay contract (`players.*` mutations)
 
 Server-initiated player mutations are **relays of vanilla owner-executed RPCs**. The server

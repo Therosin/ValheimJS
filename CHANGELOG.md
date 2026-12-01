@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Live-verified semantics: `onCharacterDied` fires on the mob's ZDO owner — for mobs a player is
+  fighting that is the engaging player's client (vanilla transfers mob ownership), not the server.
+  Documented in the hook map and contracts page.
 - `onCharacterSpawned` event: vanilla creature bodies becoming active (`Character.Awake`
   postfix; re-fires after body unload). With `onCharacterDied` this completes vanilla-mob
   observation for spawn/kill quest logic.
