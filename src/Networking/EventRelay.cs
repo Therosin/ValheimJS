@@ -72,11 +72,11 @@ public sealed class EventRelay : IDisposable
             return;
         }
 
-        if (_isAuthority() && _publishLocal != null)
+        if (_isAuthority())
         {
             if (MarkSeen(key))
             {
-                _publishLocal(eventName, json);
+                _publishLocal?.Invoke(eventName, json);
             }
 
             return;
@@ -89,7 +89,7 @@ public sealed class EventRelay : IDisposable
     /// <summary>Client side: forwards a locally-observed occurrence (with its stable key) to the authority.</summary>
     public void ForwardToAuthority(string eventName, string key, string json)
     {
-        if (_isAuthority() || _publishLocal != null || _scope == null)
+        if (_isAuthority() || _scope == null)
         {
             return;
         }
