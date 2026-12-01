@@ -1,9 +1,20 @@
 ---
 title: Networking, Commands & Accounts
-description: API reference for net/Rpc, sync/Sync, ChatCommands, AccountService, and PermissionService.
+description: API reference for net/Rpc, sync/Sync, chat, ChatCommands, AccountService, and PermissionService.
 ---
 
 # Networking, Commands & Accounts
+
+## `chat`
+
+```ts
+chat.announce(text: string): void
+```
+
+- Broadcasts a server announcement that appears in **every connected player's chat window** (sender line: `Server`), on dedicated servers and player hosts alike.
+- Requires **live world authority** (`game().isServer()`); other processes throw `chat.announce: this process does not have live world authority`.
+- Empty/whitespace text throws; longer text is truncated at **512 characters**.
+- Announcements are events, not commands — role/permission gates do not apply; the emitting plugin owns the content.
 
 ## `net`
 

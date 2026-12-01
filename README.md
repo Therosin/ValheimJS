@@ -178,6 +178,7 @@ export default definePlugin(Greeter);
 | `AccountService` | `AccountBindings` | authoritative account queries and publisher-owned metadata |
 | `PermissionService` | `PermissionBindings` | authoritative role and permission queries |
 | `input` | `InputBindings` | keyboard bindings + phase callbacks (client) |
+| `chat` | `ChatBindings` | server-authoritative announcements into every player's chat window |
 | `fs` | `FileSystemBindings` | sandboxed data files |
 | `assets` | `AssetBindings` | read-only files shipped in the plugin folder |
 | `db` | `DatabaseBindings` | per-plugin document collections |

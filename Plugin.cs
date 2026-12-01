@@ -37,6 +37,7 @@ public class Plugin : BaseUnityPlugin
     private readonly List<IStartupModule> _modules = new();
     private Core.Networking? _network;
     private Core.WebClient? _web;
+    private global::ValheimJS.Networking.ChatService? _chat;
     internal Core.WebClient Web => _web ?? throw new InvalidOperationException("Web service has not started.");
     private World.WorldManager? _world;
     internal Core.Networking Network => _network ?? throw new InvalidOperationException("Networking has not started.");
@@ -113,6 +114,7 @@ public class Plugin : BaseUnityPlugin
     {
         Utils.RpcBus.Install();
         _network = new Core.Networking(new global::ValheimJS.Networking.RoutedRpcTransport(), message => Logger.LogError(message));
+        _chat = new global::ValheimJS.Networking.ChatService(_network);
         _web = new Core.WebClient(() => _webAllowlist.Value);
         _commands = new Core.ChatCommands(_network.Post, message => Logger.LogError(message));
         Accounts = new Services.AccountService(Path.Combine(_pluginRoot.Value, "services", "accounts"),
@@ -161,6 +163,8 @@ public class Plugin : BaseUnityPlugin
         Permissions = null;
         _world?.Dispose();
         _world = null;
+        _chat?.Dispose();
+        _chat = null;
         _network?.Dispose();
         _network = null;
         _web?.Dispose();

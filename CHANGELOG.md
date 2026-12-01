@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Chat output: new `chat` namespace with `announce(text)` — server-authoritative announcements
+  shown in every connected player's chat window (dedicated server and player host). The
+  previously dormant `ChatService` now runs on every process and displays authority-sourced
+  messages.
 - Planning: C# owns plan cursors, retries, timeouts, native action settlement, goal selection,
   cooldowns, preemption and utility selection/feedback/prerequisites. JS keeps goal callbacks,
   `PlanHandle`, and plugin actions.

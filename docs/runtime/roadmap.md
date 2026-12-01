@@ -22,8 +22,9 @@ This is a planning document. The [API Reference](/api/), generated SDK declarati
 | UI | Client-only declarative YAML panels; humanoid NPCs open the vanilla `InventoryGui` container grid |
 | Input | Client keyboard bindings and callbacks (no mouse API yet) |
 | Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation |
+| Chat output | `chat.announce` — server-authoritative announcements into every peer's chat window |
 
-These do not yet expose player-owned inventory/stats, teleports, item grants, or custom Unity asset registration. NPC inventory access and the vanilla NPC container UI are separate from player inventory. `ChatService` remains dormant; command replies use `CommandService`.
+These do not yet expose player-owned inventory/stats, teleports, item grants, or custom Unity asset registration. NPC inventory access and the vanilla NPC container UI are separate from player inventory.
 
 ## Binding gaps for NPCs & containers
 
@@ -65,7 +66,6 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 | Item queries & grants | Rewards and shops | Wrap existing `ObjectDB` prefabs; distinguish item data from creating new assets |
 | Build / interaction / crafting hooks | Regions, automation, quests | Choose funnels on the deciding process rather than non-authoritative client UI hooks |
 | Opt-in damage cancellation | PvP rules and safe areas | Current `onDamage` observes post-call; vetoing requires a different interception contract |
-| General chat output | Announcements outside commands | Define presentation and sender/authority policy before reactivating or replacing dormant `ChatService` |
 
 See [NPCs & AI](/npc/) for the end-to-end NPC implementation.
 

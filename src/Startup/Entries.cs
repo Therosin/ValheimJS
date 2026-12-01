@@ -18,7 +18,6 @@ internal sealed class SharedEntry : IStartupModule
 [ClientOnly]
 internal sealed class ClientEntry : IStartupModule
 {
-    // ChatService is deliberately dormant. Its implementation is retained without registration.
     public void Start(Plugin plugin) { }
     public void Stop(Plugin plugin)
     {

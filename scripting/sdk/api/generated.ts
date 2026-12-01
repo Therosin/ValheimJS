@@ -1056,6 +1056,16 @@ export interface PermissionServiceApi {
 }
 
 /**
+ * Server chat announcements shown in every connected player's chat window.
+ */
+export interface ChatApi {
+    /**
+     * Shows an announcement in every connected player's chat; requires live world authority.
+     */
+    announce(text: string): void;
+}
+
+/**
  * Explicit compact binary streams for transient non-ZDO state.
  */
 export interface SyncApi {
@@ -1140,6 +1150,7 @@ export interface Api {
     /** Availability: client only. */
     ui: UiApi;
     PermissionService: PermissionServiceApi;
+    chat: ChatApi;
     sync: SyncApi;
     ChatCommands: ChatCommandsApi;
 }
