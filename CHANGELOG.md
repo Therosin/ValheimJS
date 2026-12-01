@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Layout: source files re-homed to their feature threads (no namespace changes): `RpcBus` and
+  `WebClient` → `Networking/`, `ReactiveBlackboard` → `Core/`, `ChatCommands` → `Commands/`,
+  `PlayerIdentity`/`PlayerLookup` → `Entities/`, NPC domain types → `World/Npc/`,
+  `PluginLogger` → `Scripting/`. `Core`/`Utils`/`Entities` are no longer grab-bags; the layering
+  rule is documented in the runtime ownership page.
 - Host inspection: `!inspect [plugin]` chat command (Valheim admin or `valheimjs.manage`) lists
   loaded plugins and reports one plugin's hooks, live timers, exports and `ctx.state` as clamped
   JSON. Backed by `JsRuntime.Inspect`, verified by a new harness probe.

@@ -19,15 +19,29 @@ flowchart LR
 
 ## Native services own the behavior
 
+### Where new code goes
+
+One feature thread gets one home, and folders mean layers — not grab-bags:
+
+- `src/Bindings/` — the JS surface only: `[JsBinder]` classes adapting calls; no game policy.
+- `src/Core/` — process-owned native services that are not game-domain (networking, sync, environment, bridges).
+- `src/Services/`, `src/World/`, `src/World/Npc/`, `src/AI/`, `src/Planning/`, `src/UI/`, `src/LLM/`, `src/Commands/` — the native service cores, one folder per thread. NPC domain types live in `World/Npc/` even when their C# namespace says `ValheimJS.Entities` (historic; namespaces are stable on purpose).
+- `src/Entities/` — the player domain (`Player`, `PlayerDirectory`, `PlayerIdentity`).
+- `src/Networking/` — wire transport and protocol adapters (`RpcBus`, `RoutedRpcTransport`, `ChatService`, `WebClient`).
+- `src/Hooks/` — Harmony capture points; they emit events and register singletons, never policy.
+- `src/Utils/` — true leaf helpers (parsers, logging, JSON) that everything may use but nothing depends on architecturally.
+
+Moving a file keeps its namespace; `harness/Harness.csproj` compiles an explicit subset (the Unity-free core), so moves must update its include list.
+
 | Responsibility | Owner | JS surface |
 |---|---|---|
 | Channel/event scopes, request completion & consumer cleanup | `Core/Networking.cs` | `net` binding & `Rpc` facade |
 | Binary frame validation, codec, deltas & stream scopes | `Core/NetworkSync.cs` | `sync` binding & `Sync` facade |
-| Routed RPC registration & wire-level request correlation | `Utils/RpcBus.cs`, `Networking/RoutedRpcTransport.cs` | Reached through native networking services |
+| Routed RPC registration & wire-level request correlation | `Networking/RpcBus.cs`, `Networking/RoutedRpcTransport.cs` | Reached through native networking services |
 | Identity/profile records & small publisher-owned metadata | `Services/AccountService.cs` | `AccountService` queries & metadata operations |
-| Verified connections mapped to persistent accounts | `Services/AccountSessions.cs`, `Core/PlayerIdentity.cs` | `AccountService.fromPeer(...)` |
+| Verified connections mapped to persistent accounts | `Services/AccountSessions.cs`, `Entities/PlayerIdentity.cs` | `AccountService.fromPeer(...)` |
 | Default roles, role grants, direct grants/denials & catalogue | `Services/PermissionService.cs` | `PermissionService` queries (no JS editing methods) |
-| Command routes, aliases, access checks, async stages & lifetime | `Core/ChatCommands.cs`, `Commands/` | `ChatCommand` & `ChatCommands` |
+| Command routes, aliases, access checks, async stages & lifetime | `Commands/ChatCommands.cs`, `Commands/` | `ChatCommand` & `ChatCommands` |
 | Condition sampling, edges, per-handler isolation & cadence | `Utils/ConditionObserver.cs`, `Bindings/SignalBindings.cs` | `signals` binding & SDK `signals` / `predicates` |
 | Player identity/state resolution (`uid ↔ peer ↔ ZDO`) | `Entities/PlayerDirectory.cs`, `Entities/Player.cs` | `players` binding & `ValheimPlayer` |
 | World simulation registry, lifecycle, ZDO writes & ownership | `World/WorldManager.cs`, `World/WorldOwnership.cs` | `npc` binding; future world kinds |
@@ -37,16 +51,16 @@ flowchart LR
 | Native cooking/fire interaction adapters | `AI/Extensions/CookingStation.cs`, `AI/Extensions/Fireplace.cs`, `AI/Extensions/NativeInteractions.cs` | `cook` / `addFuel` verbs, `inputs` / `state`, board events |
 | Native plan execution, planner selection & utility policy | `Planning/PlanHost.cs`, `Planning/PlannerHost.cs`, `Planning/UtilityHost.cs`, `Planning/UtilityMath.cs` | `ctx.run` / `PlanHandle`, `Planner`, `UtilityAI`; `planning` binding |
 | Declarative YAML panels & flat host UI | `Core/Ui/UiCompiler.cs`, `Bindings/UiBindings.cs`, `UI/`, `Core/ValheimJsHost.cs` | `ui` binding & SDK `ui` facade |
-| Perception store, durable memory & YAML AI bridge | `Entities/NpcModels.cs`, `World/Npc/NpcBehavior.cs`, `Core/AiSenses.cs`, `Bindings/AiBindings.cs` | `npc.sensed` / `npc.memory`; `ai` with `ctx.state.senses` |
+| Perception store, durable memory & YAML AI bridge | `World/Npc/NpcModels.cs`, `World/Npc/NpcBehavior.cs`, `Core/AiSenses.cs`, `Bindings/AiBindings.cs` | `npc.sensed` / `npc.memory`; `ai` with `ctx.state.senses` |
 | World-space line/mesh drawing & server replication | `Debugging/WorldDraw.cs`, `Bindings/DrawBindings.cs` | `draw` binding & SDK `draw` |
 | Private command submission/replies over `valheimjs:commands` | `Networking/CommandService.cs`, `Hooks/CommandInputHook.cs` | `!` input & private `Commands` lines |
 | Script engine, branch components, dependency order, contexts & timers | `Scripting/` | Plugin descriptors & host API |
 | YAML behaviour engine & perception bridge | `AI/BehaviourTree.cs`, `AI/AiSenses.cs` | `ai` binding & SDK `ai` facade |
-| Reactive blackboard, channels, signals & middleware | `Utils/ReactiveBlackboard.cs`, `Bindings/BoardBindings.cs` | `board` binding & SDK `board` facade |
+| Reactive blackboard, channels, signals & middleware | `Core/ReactiveBlackboard.cs`, `Bindings/BoardBindings.cs` | `board` binding & SDK `board` facade |
 | Native values, cadence, scoped registries & JS classes | `Scripting/Binding/` (`JsPayload`, `Ticker`, `ScopedBindings`, `JsCallback`), `Scripting/Types/` (`JsTypeRegistry`) | `ReturnKind.Native`, `[JsType]` classes, all bindings |
 | Atomic per-document persistence | `Storage/DocumentDatabase.cs` | Plugin document store & host service stores |
 | Read-only shipped plugin files & templates | `Bindings/AssetBindings.cs` | `assets` binding & `importText` / `importYaml` / `importToml` |
-| Allowlisted outbound HTTP, limits & plugin request cleanup | `Core/WebClient.cs`, `Bindings/WebBindings.cs` | `web` SDK facade |
+| Allowlisted outbound HTTP, limits & plugin request cleanup | `Networking/WebClient.cs`, `Bindings/WebBindings.cs` | `web` SDK facade |
 
 Bindings adapt values and callbacks; the SDK shapes calls and types without owning subsystem registries. Native services never depend on JS binding classes. Game-specific hooks, transport, and connection adapters surround engine-independent cores tested by the headless `harness/`.
 
