@@ -128,4 +128,4 @@ Players invoke `!help greet` or `!help greet name`. The callback receives the re
 
 - The TypeScript SDK holds no registry; `Bindings/ChatCommandsBindings.cs` adapts JS callbacks into `Core/ChatCommands.cs`, while `Networking/CommandService.cs` handles private submission and replies over `valheimjs:commands`.
 - For native C# commands, `Validate` defaults to a completed task, `ctx.Cancellation` exposes the cancellation token, and any Unity API calls after an `await` must be marshaled onto the host's main-thread queue.
-- `Networking/ChatService.cs` is dormant and never constructed at startup; it does not participate in commands or command transport.
+- `Networking/ChatService.cs` is active on every process: it displays authority-sourced announcements (`chat.announce`) in the chat window. It does not participate in command transport — command routing/replies use `CommandService`.

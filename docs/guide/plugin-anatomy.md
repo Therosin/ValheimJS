@@ -114,7 +114,16 @@ Host-dispatched hooks, binding callbacks, timers, and promise jobs restore their
 | `onPlayerJoin` / `onPlayerLeave` | `{ uid, name }` | A peer appears / disappears |
 | `onPlayerSpawned` / `onPlayerDespawned` | `{ uid, name }` | A character enters / leaves the world |
 | `onPlayerReady` / `onPlayerUnready` | `{ uid, name }` | Server only: peer's world became playable / stopped being playable |
+| `onPlayerDied` / `onPlayerRespawned` | `{ uid, name }` | A character's ZDO `dead` flag set/cleared (authority-observable) |
 | `onDamage(ctx, payload)` | `DamagePayload` | A hit was applied (read-only) |
+| `onPlayerPickup(ctx, payload)` | `{ item, prefab, count }` | The local player picked up a stack (client only) |
+| `onItemAdded(ctx, payload)` | `{ item, prefab, count, quality, crafterId, crafterName }` | Crafted/granted stack entered the local player's inventory (client only) |
+| `onContainerOpened(ctx, payload)` | `{ name, prefab, x, y, z }` | The local player opened a world container (client only) |
+| `onCharacterDied(ctx, payload)` | `{ zdoId, name, prefab, isPlayer, isBoss, x, y, z }` | A vanilla mob/boss died — relayed to the authority, delivered exactly once |
+| `onCharacterSpawned(ctx, payload)` | `{ name, prefab, isBoss, x, y, z }` | A vanilla creature body became active (also on body reactivation) |
+
+See the [Hook Map](/runtime/hook-map) for the capture point and observing process of every
+hook, and [Contracts](/runtime/contracts) for the authority and relay model behind them.
 
 ### Execution and failure rules
 

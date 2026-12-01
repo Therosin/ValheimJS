@@ -64,8 +64,8 @@ Moving a file keeps its namespace; `harness/Harness.csproj` compiles an explicit
 
 Bindings adapt values and callbacks; the SDK shapes calls and types without owning subsystem registries. Native services never depend on JS binding classes. Game-specific hooks, transport, and connection adapters surround engine-independent cores tested by the headless `harness/`.
 
-::: info Dormant `ChatService`
-`Networking/ChatService.cs` is retained but deliberately dormant and never constructed at startup. Its existing code only receives server announcements on `valheimjs:chat/message` and displays a `Server` shout-style line; it does not implement commands or the active command transport.
+::: info `ChatService`
+`Networking/ChatService.cs` runs on every process: it displays `chat.announce` announcements as a `Server` shout-style line on `valheimjs:chat`. It is not command transport — commands route through `CommandService` on `valheimjs:commands`.
 :::
 
 ## Execution and failure boundaries

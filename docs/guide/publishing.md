@@ -78,4 +78,4 @@ Follow semantic versioning for `manifest.ini` (and keep `definePlugin({ version 
 - RPC notifications have no delivery guarantee — do not rely on them for flows requiring acknowledgement.
 - Never store credentials or secrets inside `ValheimJS/data/` (plain text files next to world saves).
 - Key persistent per-player records by `AccountService` account id, never by character name or session `uid`.
-- If a feature depends on an API ValheimJS does not yet expose (player stats/inventory, item grants), state the gap explicitly instead of shipping fragile workarounds.
+- If a feature depends on an API ValheimJS does not yet expose (stamina/skills writes, damage veto, custom content), state the gap explicitly instead of shipping fragile workarounds.
