@@ -44,6 +44,7 @@ public class Plugin : BaseUnityPlugin
     private Core.ChatCommands? _commands;
     private Commands.ManagementCommands? _managementCommands;
     private Core.ChatCommandScope? _helpCommands;
+    private Core.ChatCommandScope? _inspectCommands;
     internal static Services.AccountService? Accounts { get; private set; }
     internal static Services.PermissionService? Permissions { get; private set; }
     private static Services.AccountSessions? _accountSessions;
@@ -124,6 +125,13 @@ public class Plugin : BaseUnityPlugin
         _managementCommands = new Commands.ManagementCommands(_commands, Accounts, Permissions,
             user => ZNet.instance != null && ZNet.instance.IsServer() && user.PlatformId != null && ZNet.instance.IsAdmin(user.PlatformId),
             message => Logger.LogInfo(message));
+        _inspectCommands = _commands.OpenScope();
+        _inspectCommands.Register("host", new Commands.InspectCommand(
+            () => _host == null
+                ? (IReadOnlyList<(string Name, string Version, bool Failed)>)Array.Empty<(string, string, bool)>()
+                : _host.Plugins.Select(plugin => (plugin.Name, plugin.Manifest.Version, plugin.Failed)).ToList(),
+            name => _host?.InspectPlugin(name),
+            user => ZNet.instance != null && ZNet.instance.IsServer() && user.PlatformId != null && ZNet.instance.IsAdmin(user.PlatformId)));
         _helpCommands = _commands.OpenScope();
         _helpCommands.Register("host", new Commands.HelpCommand(_commands));
         CommandTransport = new global::ValheimJS.Networking.CommandService(_network, _commands, Accounts, Permissions);
@@ -156,6 +164,8 @@ public class Plugin : BaseUnityPlugin
         _managementCommands = null;
         _helpCommands?.Dispose();
         _helpCommands = null;
+        _inspectCommands?.Dispose();
+        _inspectCommands = null;
         _commands?.Dispose();
         _commands = null;
         _accountSessions = null;

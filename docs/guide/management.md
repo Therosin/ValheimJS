@@ -9,6 +9,13 @@ Valheim administrators can manage users, roles, and permissions directly in chat
 
 All commands and replies are **private**, execute on the world authority (dedicated server or player host), and require no JS plugin.
 
+## Inspecting plugins (`!inspect`)
+
+`!inspect` lists loaded plugins with their version and status (`ok` / `failed`). `!inspect <name>`
+reports one plugin's discovered hooks, live timer count, export names and its current `ctx.state`
+as JSON (clamped). Access is gated exactly like `!manage:*`: Valheim admin or the
+`valheimjs.manage` permission. Use it to see a plugin's live state without touching its files.
+
 ::: info Admin list vs ValheimJS roles
 ValheimJS checks the caller's verified platform identity against Valheim's admin list (`ZNet.IsAdmin`). Being a Valheim admin grants **recovery access** to `!manage:*` commands even if your ValheimJS account has an explicit denial — it does **not** automatically assign the ValheimJS `admin` role or grant plugin permissions.
 

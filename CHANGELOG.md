@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Host inspection: `!inspect [plugin]` chat command (Valheim admin or `valheimjs.manage`) lists
+  loaded plugins and reports one plugin's hooks, live timers, exports and `ctx.state` as clamped
+  JSON. Backed by `JsRuntime.Inspect`, verified by a new harness probe.
 - Events: `onPlayerDied` / `onPlayerRespawned` (authority-side heartbeat over the character ZDO
   `dead` flag) and client-observer `onPlayerPickup` (`Humanoid.Pickup` postfix) and `onItemAdded`
   (crafted/granted stacks via the name-based `Inventory.AddItem` overload).

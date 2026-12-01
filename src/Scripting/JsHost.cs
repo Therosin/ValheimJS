@@ -101,6 +101,9 @@ public sealed class JsHost
     /// <summary>Namespaces installed on this process, for diagnostics and tests.</summary>
     public IReadOnlyList<string> BindingNamespaces => _runtime?.InstalledBindings ?? Array.Empty<string>();
 
+    /// <summary>Live per-plugin facts for the inspect command; null when the plugin is not loaded.</summary>
+    public string? InspectPlugin(string plugin) => _runtime?.Inspect(plugin);
+
     public void Load() => Reload();
 
     /// <summary>Drops every plugin and rebuilds the engine. Safe to call repeatedly.</summary>

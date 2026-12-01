@@ -31,6 +31,9 @@ public sealed class JsPlugin
     /// <summary>Hooks the host discovered on the plugin object or class.</summary>
     public System.Collections.Generic.IReadOnlyCollection<string> Hooks => _registration.Hooks.Keys;
 
+    /// <summary>Live facts for the host inspect command: hooks, timers, exports and state JSON.</summary>
+    public string? Inspect() => _runtime.Inspect(Name);
+
     public bool Failed { get; private set; }
 
     public string? Dispatch(string hook, string? payloadJson)
