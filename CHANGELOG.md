@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Player mutations (vanilla authority model): `players.heal(id, amount)`, `players.teleport(id, x, y, z)`,
+  `players.applyStatus(id, statusName)` and `players.dropItem(id, prefab, count, quality)` — authority-only
+  relays of vanilla owner-executed RPCs (`RPC_Heal`, `RPC_TeleportPlayer`, `RPC_AddStatusEffect`) plus a
+  server-side ItemDrop grant; works with vanilla clients, no ValheimJS receiver needed.
 - Chat output: new `chat` namespace with `announce(text)` — server-authoritative announcements
   shown in every connected player's chat window (dedicated server and player host). The
   previously dormant `ChatService` now runs on every process and displays authority-sourced

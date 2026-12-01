@@ -94,6 +94,14 @@ interface WorldContainer {
 players.local(): ValheimPlayer | null        // client (and player host) only
 players.get(id: string): ValheimPlayer | null   // routed uid or platform id
 players.online(): ValheimPlayer[]            // dedicated server only
+
+// Authority-only mutations (dedicated server or player host). All are
+// fire-and-forget relays of vanilla owner-executed RPCs: they work with
+// vanilla clients and have no delivery acknowledgement.
+players.heal(id, amount): void
+players.teleport(id, x, y, z): void
+players.applyStatus(id, statusName): void    // StatusEffect prefab name, e.g. 'Rested'
+players.dropItem(id, prefabName, count, quality?): string | null   // ItemDrop ZDO id
 ```
 
 `ValheimPlayer` is read-only state resolved from the replicated player ZDO:
@@ -113,6 +121,7 @@ interface ValheimPlayer {
 - `online()` returns the authority-owned roster (connected peers with spawned characters plus the host's local player; loading players without character ZDOs are omitted until spawned). This method is not installed on clients.
 - `get(id)` resolves a known player on either side (`null` when offline/unknown).
 - Always map `uid` or `platformId` to a persistent account id via `AccountService.fromPeer(uid)` instead of keying durable data by `name` or `uid`.
+- The mutation methods (`heal`/`teleport`/`applyStatus`/`dropItem`) relay vanilla owner-executed RPCs — vanilla's own authority model. A player's **inventory and stamina stay client-owned**: drops are the only grant path for vanilla clients; a live client-side inventory grant needs a ValheimJS client receiver and is not built yet.
 
 ## `draw`
 

@@ -165,7 +165,7 @@ export default definePlugin(Greeter);
 |---|---|---|
 | `game` | `GameBindings` | side, world identity, live snapshot |
 | `world` | `WorldBindings` | ZDO counts, spawning, per-object data |
-| `players` | `PlayerBindings` | local player, lookups and the authority-owned online roster |
+| `players` | `PlayerBindings` | local player, lookups, the authority-owned online roster, and authority-only mutations (heal/teleport/status/drop) |
 | `npc` | `NpcBindings` | server-simulated NPCs: spawn, perception store, intents, memory, state, inventory, stats |
 | `ai` | `AiBindings` | YAML behaviour trees with JS actions/conditions and NPC senses |
 | `planning` | `PlanningBindings` | native plans, planner/utility hosts and behaviour-goal execution |

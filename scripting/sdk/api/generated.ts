@@ -537,9 +537,21 @@ export interface WorldApi {
  */
 export interface PlayersApi {
     /**
+     * Applies a status effect by its prefab name (e.g. 'Rested'). Fire-and-forget; authority only.
+     */
+    applyStatus(id: string, statusName: string): void;
+    /**
+     * Drops an item stack at a player's position (vanilla clients pick it up). Authority only.
+     */
+    dropItem(id: string, prefabName: string, count: number, quality: number): string;
+    /**
      * One connected player by routed uid or platform id, or null.
      */
     get(id: string): ValheimPlayer | null;
+    /**
+     * Heals a player by relaying the vanilla owner-executed heal RPC. Fire-and-forget; authority only.
+     */
+    heal(id: string, amount: number): void;
     /**
      * This process's local player, or null on a dedicated server.
      * @availability client only
@@ -554,6 +566,10 @@ export interface PlayersApi {
      * True once the player's client reports its world is actually playable.
      */
     ready(id: string): boolean;
+    /**
+     * Teleports a player through the vanilla teleport RPC. Fire-and-forget; authority only.
+     */
+    teleport(id: string, x: number, y: number, z: number): void;
 }
 
 /**

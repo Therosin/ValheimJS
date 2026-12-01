@@ -24,7 +24,11 @@ This is a planning document. The [API Reference](/api/), generated SDK declarati
 | Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation |
 | Chat output | `chat.announce` — server-authoritative announcements into every peer's chat window |
 
-These do not yet expose player-owned inventory/stats, teleports, item grants, or custom Unity asset registration. NPC inventory access and the vanilla NPC container UI are separate from player inventory.
+These do not yet expose player-owned inventory or stats writes, or custom Unity asset registration.
+Player mutations ride vanilla's own authority model: `players.heal/teleport/applyStatus/dropItem`
+relay owner-executed RPCs. A live client-side inventory grant (server → owning client's
+`Inventory.AddItem`) still needs a ValheimJS client receiver. NPC inventory access and the vanilla
+NPC container UI are separate from player inventory.
 
 ## Binding gaps for NPCs & containers
 
@@ -61,9 +65,8 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 
 | Candidate | Why it matters | Source / integration question |
 |---|---|---|
-| Player stats & movement | Rewards, moderation, world rules | Verify authoritative paths and object ownership before exposing health, stamina, or teleportation |
-| Player inventory snapshots & mutations | Shops, quests, crafting | NPC inventory and vanilla NPC container UI exist; player inventory remains client-owned and needs an authority/mirror design |
-| Item queries & grants | Rewards and shops | Wrap existing `ObjectDB` prefabs; distinguish item data from creating new assets |
+| Player inventory handles | Shops, quests, real grants | Player inventory is client-owned; server-visible drops exist (`players.dropItem`). A live grant needs a ValheimJS client receiver over the shared channel — design the request/ack contract and its trust model first |
+| Player stamina/skill writes | World rules, progression | Stamina is client-local (`Player.UpdateStamina` writes the owner ZDO); no authority relay exists in vanilla |
 | Build / interaction / crafting hooks | Regions, automation, quests | Choose funnels on the deciding process rather than non-authoritative client UI hooks |
 | Opt-in damage cancellation | PvP rules and safe areas | Current `onDamage` observes post-call; vetoing requires a different interception contract |
 
