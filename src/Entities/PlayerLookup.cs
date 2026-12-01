@@ -47,6 +47,15 @@ public static class PlayerLookup
     public static IEnumerable<(long Uid, string Name, Player? Player, bool IsDead)> Spawned()
     {
         var seen = new HashSet<long>();
+        var peers = ZNet.instance?.GetPeers() ?? new List<ZNetPeer>();
+        var known = new HashSet<long>();
+        foreach (var peer in peers)
+        {
+            if (peer != null && peer.m_uid != 0)
+            {
+                known.Add(peer.m_uid);
+            }
+        }
 
         foreach (var player in Player.GetAllPlayers() ?? new List<Player>())
         {
@@ -56,17 +65,22 @@ public static class PlayerLookup
             }
 
             var uid = player.GetPlayerID();
-            if (seen.Add(uid))
+            // Transient leftovers (a disconnecting character, the server's own uid-0 entry)
+            // must not look like a newly spawned player; only live peers and the local player count.
+            if (uid == 0 || (player != global::Player.m_localPlayer && !known.Contains(uid)) ||
+                !seen.Add(uid))
             {
-                yield return (uid, player.GetPlayerName() ?? string.Empty, player, player.IsDead());
+                continue;
             }
+
+            yield return (uid, player.GetPlayerName() ?? string.Empty, player, player.IsDead());
         }
 
         // A dedicated server never instantiates a Player component for remote clients; the
         // character ZDO is the authoritative "this player is in the world" signal there.
-        foreach (var peer in ZNet.instance?.GetPeers() ?? new List<ZNetPeer>())
+        foreach (var peer in peers)
         {
-            if (peer == null || peer.m_characterID.IsNone() || !seen.Add(peer.m_uid))
+            if (peer == null || peer.m_uid == 0 || peer.m_characterID.IsNone() || !seen.Add(peer.m_uid))
             {
                 continue;
             }
