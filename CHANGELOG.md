@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Events: `onPlayerDied` / `onPlayerRespawned` (authority-side heartbeat over the character ZDO
+  `dead` flag) and client-observer `onPlayerPickup` (`Humanoid.Pickup` postfix) and `onItemAdded`
+  (crafted/granted stacks via the name-based `Inventory.AddItem` overload).
 - Player mutations (vanilla authority model): `players.heal(id, amount)`, `players.teleport(id, x, y, z)`,
   `players.applyStatus(id, statusName)` and `players.dropItem(id, prefab, count, quality)` — authority-only
   relays of vanilla owner-executed RPCs (`RPC_Heal`, `RPC_TeleportPlayer`, `RPC_AddStatusEffect`) plus a

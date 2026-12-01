@@ -157,7 +157,10 @@ export default definePlugin(Greeter);
 | `onPlayerJoin` / `onPlayerLeave` | `{ uid, name }` | `ZNet.SendPlayerList` postfix + peer diff |
 | `onPlayerSpawned` / `onPlayerDespawned` | `{ uid, name }` | heartbeat poll over character ZDOs |
 | `onPlayerReady` / `onPlayerUnready` | `{ uid, name }` | server-only heartbeat poll over `WorldManager.PeerReady` |
+| `onPlayerDied` / `onPlayerRespawned` | `{ uid, name }` | server heartbeat poll over the character ZDO `dead` flag |
 | `onDamage` | `{ target, attacker, damage, targetHealth, targetMaxHealth, hitType, ... }` | `Character.Damage` postfix |
+| `onPlayerPickup` | `{ item, prefab, count }` | `Humanoid.Pickup` postfix, local player's client only |
+| `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
 
 ## Bindings (`host.api`)
 

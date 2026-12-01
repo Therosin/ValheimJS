@@ -28,6 +28,9 @@ Internal reference documenting the Harmony capture points evaluated from decompi
 | `onServerTick` | `ZNet.Update` postfix (~1 Hz) | Shared patch on dedicated and client processes; waits for local player load on clients/player hosts; mutations still require live authority checks |
 | `onPlayerSpawned` / `onPlayerDespawned` | Heartbeat poll over spawned character lookups | Character readiness is distinct from peer connection |
 | `onPlayerReady` / `onPlayerUnready` | Heartbeat poll over `WorldManager.PeerReady` (server only) | Indicates the peer's world is playable, not merely connected |
+| `onPlayerDied` / `onPlayerRespawned` | Heartbeat poll over the character ZDO `dead` flag (server visible) | Death is authority-observable; the owning client executes it |
+| `onPlayerPickup` | `Humanoid.Pickup` postfix (local player's client) | Manual and auto-pickup share the funnel; the server never sees remote pickups |
+| `onItemAdded` | `Inventory.AddItem` name-overload postfix (local player's client) | Crafted and granted stacks; pickup uses the ItemData overload and is reported by `onPlayerPickup` |
 | `onDamage` | `Character.Damage` postfix | Read-only observation on the receiving process; does not veto damage |
 | UI input | `Player.TakeInput` / `PlayerController.TakeInput` postfix | Blocks game input while a plugin modal is open or a panel text field has focus |
 | UI cursor | `GameCamera.UpdateMouseCapture` postfix | Holding `Alt` while any plugin panel is open releases the cursor |

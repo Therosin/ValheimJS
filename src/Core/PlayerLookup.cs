@@ -41,9 +41,10 @@ public static class PlayerLookup
     /// <summary>
     /// Every player that currently has a character in the world, keyed by peer uid. The player
     /// component is null on a dedicated server (see <see cref="PlayerAccess"/>); the name is
-    /// always filled.
+    /// always filled. <c>IsDead</c> reads the character ZDO's <c>dead</c> flag, which every peer
+    /// sees — so death is observable from the authority, not only the owning client.
     /// </summary>
-    public static IEnumerable<(long Uid, string Name, Player? Player)> Spawned()
+    public static IEnumerable<(long Uid, string Name, Player? Player, bool IsDead)> Spawned()
     {
         var seen = new HashSet<long>();
 
@@ -57,7 +58,7 @@ public static class PlayerLookup
             var uid = player.GetPlayerID();
             if (seen.Add(uid))
             {
-                yield return (uid, player.GetPlayerName() ?? string.Empty, player);
+                yield return (uid, player.GetPlayerName() ?? string.Empty, player, player.IsDead());
             }
         }
 
@@ -74,13 +75,14 @@ public static class PlayerLookup
             var player = go != null ? go.GetComponent<Player>() : null;
             if (player != null)
             {
-                yield return (peer.m_uid, player.GetPlayerName() ?? peer.m_playerName ?? string.Empty, player);
+                yield return (peer.m_uid, player.GetPlayerName() ?? peer.m_playerName ?? string.Empty, player, player.IsDead());
                 continue;
             }
 
-            if (ZDOMan.instance?.GetZDO(peer.m_characterID) != null)
+            var zdo = ZDOMan.instance?.GetZDO(peer.m_characterID);
+            if (zdo != null)
             {
-                yield return (peer.m_uid, peer.m_playerName ?? string.Empty, null);
+                yield return (peer.m_uid, peer.m_playerName ?? string.Empty, null, zdo.GetBool(ZDOVars.s_dead));
             }
         }
     }

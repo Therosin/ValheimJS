@@ -51,6 +51,30 @@ public static class ValheimBridge
         Emit?.Invoke("onPlayerLeave", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
     }
 
+    public static void RaisePlayerDied(long uid, string name)
+    {
+        Emit?.Invoke("onPlayerDied", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
+    }
+
+    public static void RaisePlayerRespawned(long uid, string name)
+    {
+        Emit?.Invoke("onPlayerRespawned", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
+    }
+
+    public static void RaisePlayerPickup(string item, string? prefab, int count)
+    {
+        Emit?.Invoke("onPlayerPickup",
+            $"{{\"item\":{Quote(item)},\"prefab\":{(prefab == null ? "null" : Quote(prefab))},\"count\":{count}}}");
+    }
+
+    public static void RaiseItemAdded(
+        string item, string? prefab, int count, int quality, long crafterId, string crafterName)
+    {
+        Emit?.Invoke("onItemAdded",
+            $"{{\"item\":{Quote(item)},\"prefab\":{(prefab == null ? "null" : Quote(prefab))},\"count\":{count}," +
+            $"\"quality\":{quality},\"crafterId\":{crafterId},\"crafterName\":{Quote(crafterName ?? string.Empty)}}}");
+    }
+
     public static void RaiseDamage(
         string target,
         bool targetIsPlayer,

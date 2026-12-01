@@ -28,3 +28,23 @@ export interface DamagePayload {
 }
 
 export type ServerTickPayload = GameSnapshot;
+
+/** An item stack that entered the local player's inventory from crafting or a grant. */
+export interface ItemAddedPayload {
+    /** Localized display name. */
+    item: string;
+    /** Prefab name of the dropped item, when known. */
+    prefab: string | null;
+    count: number;
+    quality: number;
+    /** Crafter/issuer identity as reported by the call; 0/"" when absent. */
+    crafterId: number;
+    crafterName: string;
+}
+
+/** A stack the local player picked up (manual or auto-pickup). */
+export interface PlayerPickupPayload {
+    item: string;
+    prefab: string | null;
+    count: number;
+}
