@@ -5,9 +5,9 @@ using ValheimJS.Core;
 namespace ValheimJS.Hooks;
 
 /// <summary>
-/// Item events on the process that owns the inventory (the local player's client, including a
-/// player host). A dedicated server never sees them — vanilla does not replicate player
-/// inventories, so there is no authority-side funnel to observe.
+/// Item and container events on the process that owns the interaction (the local player's
+/// client, including a player host). A dedicated server never sees them — vanilla does not
+/// replicate player inventories or remote UI state, so there is no authority-side funnel.
 /// </summary>
 internal static class ItemHooks
 {
@@ -62,6 +62,31 @@ internal static class ItemHooks
                 __result.m_shared.m_name,
                 __result.m_dropPrefab != null ? __result.m_dropPrefab.name : name,
                 stack, quality, crafterID, crafterName);
+        }
+    }
+
+    /// <summary>
+    /// The actual container-open moment on the opener's client (Show is also used for the
+    /// crafting panel with a null container). NPC inventory panels are plugin-driven UI, not
+    /// world containers, and are excluded.
+    /// </summary>
+    [ValheimJS.Scripting.Shared]
+    [HarmonyPatch(typeof(InventoryGui), nameof(InventoryGui.Show))]
+    internal static class ContainerOpenedHook
+    {
+        private static void Postfix(Container container)
+        {
+            if (container == null || Player.m_localPlayer == null ||
+                container.GetComponent<ValheimJS.World.NpcInventoryUi>() != null)
+            {
+                return;
+            }
+
+            const string CloneSuffix = "(Clone)";
+            var prefab = container.name.Replace(CloneSuffix, string.Empty);
+            var position = container.transform.position;
+            ValheimBridge.RaiseContainerOpened(
+                container.GetHoverName(), prefab, position.x, position.y, position.z);
         }
     }
 }

@@ -8,12 +8,13 @@
  */
 
 import type { PluginContext } from "./runtime";
-import type { ChatPayload, DamagePayload, ItemAddedPayload, PlayerPayload, PlayerPickupPayload, ServerTickPayload } from "./hooks";
+import type { ChatPayload, ContainerOpenedPayload, DamagePayload, ItemAddedPayload, PlayerPayload, PlayerPickupPayload, ServerTickPayload } from "./hooks";
 
 export type { Api, ValheimBaseNPC, ValheimPlayer } from "./api/generated";
 export type { GameSnapshot, KeyState, RpcMeta, ServerTickSnapshot } from "./api/types";
 export type {
     ChatPayload,
+    ContainerOpenedPayload,
     DamagePayload,
     ItemAddedPayload,
     PlayerPayload,
@@ -161,6 +162,7 @@ export interface PluginHooks {
     onDamage?(ctx: PluginContext, payload: DamagePayload): void;
     onPlayerPickup?(ctx: PluginContext, payload: PlayerPickupPayload): void;
     onItemAdded?(ctx: PluginContext, payload: ItemAddedPayload): void;
+    onContainerOpened?(ctx: PluginContext, payload: ContainerOpenedPayload): void;
 }
 
 /**

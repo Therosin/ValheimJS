@@ -161,6 +161,7 @@ export default definePlugin(Greeter);
 | `onDamage` | `{ target, attacker, damage, targetHealth, targetMaxHealth, hitType, ... }` | `Character.Damage` postfix |
 | `onPlayerPickup` | `{ item, prefab, count }` | `Humanoid.Pickup` postfix, local player's client only |
 | `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
+| `onContainerOpened` | `{ name, prefab, x, y, z }` | `InventoryGui.Show` postfix, local player's client only (NPC panels excluded) |
 
 ## Bindings (`host.api`)
 

@@ -67,6 +67,13 @@ public static class ValheimBridge
             $"{{\"item\":{Quote(item)},\"prefab\":{(prefab == null ? "null" : Quote(prefab))},\"count\":{count}}}");
     }
 
+    public static void RaiseContainerOpened(string name, string prefab, double x, double y, double z)
+    {
+        Emit?.Invoke("onContainerOpened",
+            $"{{\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+    }
+
     public static void RaiseItemAdded(
         string item, string? prefab, int count, int quality, long crafterId, string crafterName)
     {

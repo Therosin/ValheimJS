@@ -48,3 +48,13 @@ export interface PlayerPickupPayload {
     prefab: string | null;
     count: number;
 }
+
+/** A world container the local player opened. Plugin-driven NPC panels are excluded. */
+export interface ContainerOpenedPayload {
+    /** Hover/display name of the container piece. */
+    name: string;
+    prefab: string;
+    x: number;
+    y: number;
+    z: number;
+}
