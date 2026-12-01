@@ -58,3 +58,16 @@ export interface ContainerOpenedPayload {
     y: number;
     z: number;
 }
+
+/** A vanilla creature (mob/boss) died on the simulating process. Players use onPlayerDied. */
+export interface CharacterDiedPayload {
+    /** Character display name. */
+    name: string;
+    /** Prefab name (Clone suffix stripped), e.g. "Boar", "Eikthyr". */
+    prefab: string;
+    isPlayer: boolean;
+    isBoss: boolean;
+    x: number;
+    y: number;
+    z: number;
+}

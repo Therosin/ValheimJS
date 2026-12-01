@@ -162,6 +162,7 @@ export default definePlugin(Greeter);
 | `onPlayerPickup` | `{ item, prefab, count }` | `Humanoid.Pickup` postfix, local player's client only |
 | `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
 | `onContainerOpened` | `{ name, prefab, x, y, z }` | `InventoryGui.Show` postfix, local player's client only (NPC panels excluded) |
+| `onCharacterDied` | `{ name, prefab, isPlayer, isBoss, x, y, z }` | `Character.OnDeath` postfix, simulating process (vanilla mobs/bosses; players use `onPlayerDied`) |
 
 ## Bindings (`host.api`)
 
@@ -183,6 +184,7 @@ export default definePlugin(Greeter);
 | `PermissionService` | `PermissionBindings` | authoritative role and permission queries |
 | `input` | `InputBindings` | keyboard bindings + phase callbacks (client) |
 | `chat` | `ChatBindings` | server-authoritative announcements into every player's chat window |
+| `console` | `ConsoleBindings` | vanilla terminal command execution (kick/ban/save/...) from live authority |
 | `fs` | `FileSystemBindings` | sandboxed data files |
 | `assets` | `AssetBindings` | read-only files shipped in the plugin folder |
 | `db` | `DatabaseBindings` | per-plugin document collections |

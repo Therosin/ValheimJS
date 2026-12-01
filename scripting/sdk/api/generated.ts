@@ -6,6 +6,24 @@
 import type { Account, ActionResult, AiTickResult, ChatCommandDefinition, CraftCheck, CraftRecipe, CraftResult, GameSnapshot, InventoryItem, KeyState, NpcAction, NpcAffordances, NpcEquipment, NpcInteractionResult, NpcSensed, NpcStats, NpcView, PeerInfo, PlanTickResult, SyncEntity, WorldCharacter, WorldContainer } from "./types";
 
 /**
+ * A connected or local player.
+ */
+export declare class ValheimPlayer {
+    private constructor();
+    readonly uid: string;
+    readonly platformId: string | null;
+    readonly name: string;
+    readonly isLocal: boolean;
+    readonly ready: boolean;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly health: number;
+    readonly maxHealth: number;
+    readonly isAlive: boolean;
+}
+
+/**
  * A ZDO-backed scripted NPC.
  */
 export declare class ValheimBaseNPC {
@@ -34,24 +52,6 @@ export declare class ValheimBaseNPC {
     setState(key: string, value: string): boolean;
     removeState(key: string): boolean;
     stateKeys(): string[];
-}
-
-/**
- * A connected or local player.
- */
-export declare class ValheimPlayer {
-    private constructor();
-    readonly uid: string;
-    readonly platformId: string | null;
-    readonly name: string;
-    readonly isLocal: boolean;
-    readonly ready: boolean;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly health: number;
-    readonly maxHealth: number;
-    readonly isAlive: boolean;
 }
 
 /**
@@ -1143,6 +1143,16 @@ export interface ChatCommandsApi {
     unregisterCommand(id: number): void;
 }
 
+/**
+ * Vanilla terminal command execution from the world authority.
+ */
+export interface ConsoleApi {
+    /**
+     * Runs a vanilla terminal command (e.g. 'kick', 'ban', 'save'); requires live world authority.
+     */
+    run(command: string): void;
+}
+
 /** Everything the C# binding classes install under `ctx.host.api`. */
 export interface Api {
     game: GameApi;
@@ -1169,4 +1179,5 @@ export interface Api {
     chat: ChatApi;
     sync: SyncApi;
     ChatCommands: ChatCommandsApi;
+    console: ConsoleApi;
 }

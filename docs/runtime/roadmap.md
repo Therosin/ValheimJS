@@ -21,8 +21,9 @@ This is a planning document. The [API Reference](/api/), generated SDK declarati
 | NPC / AI | Server-simulated NPCs with perception store, memory, inventories/stats, native plans, planner/utility hosts, and YAML behaviour goals |
 | UI | Client-only declarative YAML panels; humanoid NPCs open the vanilla `InventoryGui` container grid |
 | Input | Client keyboard bindings and callbacks (no mouse API yet) |
-| Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation |
+| Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation, local player pickups/grants, container opens, vanilla mob/boss deaths (`onCharacterDied`) |
 | Chat output | `chat.announce` — server-authoritative announcements into every peer's chat window |
+| Console | `console.run` — vanilla terminal commands (kick, ban, save, ...) from live authority |
 
 These do not yet expose player-owned inventory or stats writes, or custom Unity asset registration.
 Player mutations ride vanilla's own authority model: `players.heal/teleport/applyStatus/dropItem`
@@ -88,6 +89,37 @@ A future JS user-management API would need its own capability model; today, prof
 - Optional scheduling and localization helpers driven by real plugin needs.
 
 A dedicated server cannot render client UI. Existing networked prefabs replicate through ZDOs; new models and textures require an asset pipeline. Binary sync is an explicit codec/transport path — not automatic replication, an automatic player-inventory mirror, or an unreliable priority channel.
+
+## Capability gaps against popular mods
+
+Could a plugin author rebuild the popular logic-heavy Thunderstore mods with ValheimJS's current
+JS/TS surface? Verdicts against the most-downloaded list, from the plugin side:
+
+| Mod class | Verdict | Why |
+|---|---|---|
+| Server admin command packs (Server devcommands) | ✅ buildable | Native command registry, roles/permissions, `!manage:*`; `console.run` covers vanilla commands |
+| Server utilities (MOTD, welcome, playtime, Discord hooks) | ✅ buildable | Join/leave/spawned events, `chat.announce`, `web`, `db`, accounts |
+| Quick Stack Store Sort (container/player inventory logic) | ❌ | Player inventory is client-owned and invisible to the server; container mutation is an outstanding gap |
+| Marketplace-style economy | ⚠️ half | Ledger (`db`), shop UI (YAML panels), grants (`players.dropItem`) work; selling is blocked because a player's inventory cannot be read or debited server-side |
+| Quest mods (talk/kill/collect) | ⚠️ half | NPC talk-quests are strong (NPC system + YAML UI); kill-quests for vanilla mobs work via `onCharacterDied`; item-collection quests need inventory reads |
+| CLLC-style creature scaling | ❌ | No vanilla-spawn interception, no creature-stat or drop-rate writes from JS |
+| EpicLoot | ❌ | Premise is custom content registration (prefabs/ItemData/loot tables), which does not exist |
+| PlantEverything | ⚠️ crude | Vanilla-prefab spawning approximates planting; cultivator integration and new flora need prefab/piece registration |
+| Monstrum-style bosses | ⚠️ VJS-native yes | New models ❌, but multi-phase NPC bosses over vanilla bodies (YAML trees, utility planning, damage events, `draw`) are this framework's strength |
+| Valheim Plus-style rebalance | ❌ | No vanilla-behavior mutation, no veto, no stat/drop/cost writes |
+
+Three primitives decide most of the ❌/⚠️ rows, in leverage order:
+
+1. **Player inventory read/mutate** — a ValheimJS client receiver applying server-authorized
+   changes to the owning client's `Inventory` (vanilla keeps it client-owned), plus server-side
+   handles. Flips inventory logic, economy selling, and item quests.
+2. **Vanilla world-event observation** — mob spawn events and loot-drop rolls (death is done via
+   `onCharacterDied`). Observation only; veto stays a separate contract.
+3. **Custom content registration** — items/recipes/prefabs/pieces. Deferred until the platform
+   primitives above are proven.
+
+Also missing and cheap: moderation primitives (kick/ban are available only through `console.run`
+text commands) and mouse input for client UI.
 
 ## Verification required for new APIs
 

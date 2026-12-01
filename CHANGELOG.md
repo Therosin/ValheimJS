@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `console` namespace: `console.run(command)` executes vanilla terminal commands (kick, ban, save,
+  ...) from live world authority — the escape hatch where no dedicated binding exists.
+- `onCharacterDied` event: vanilla mob/boss deaths observed on the simulating process (world
+  authority); player deaths continue to surface as `onPlayerDied`/`onPlayerRespawned`.
+- Capability gaps: `docs/runtime/roadmap.md` now maps the popular Thunderstore mods against the
+  current plugin surface and names the three primitives that unlock most gaps (player inventory
+  read/mutate, vanilla world-event observation, custom content registration).
 - Layout: source files re-homed to their feature threads (no namespace changes): `RpcBus` and
   `WebClient` → `Networking/`, `ReactiveBlackboard` → `Core/`, `ChatCommands` → `Commands/`,
   `PlayerIdentity`/`PlayerLookup` → `Entities/`, NPC domain types → `World/Npc/`,

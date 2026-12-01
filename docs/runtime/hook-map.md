@@ -32,6 +32,7 @@ Internal reference documenting the Harmony capture points evaluated from decompi
 | `onPlayerPickup` | `Humanoid.Pickup` postfix (local player's client) | Manual and auto-pickup share the funnel; the server never sees remote pickups |
 | `onItemAdded` | `Inventory.AddItem` name-overload postfix (local player's client) | Crafted and granted stacks; pickup uses the ItemData overload and is reported by `onPlayerPickup` |
 | `onContainerOpened` | `InventoryGui.Show(container)` postfix (local player's client) | The UI-open moment; plugin-driven NPC panels excluded |
+| `onCharacterDied` | `Character.OnDeath` postfix (simulating process = world authority for mobs) | Vanilla mob/boss deaths; player deaths use `onPlayerDied` |
 | `onDamage` | `Character.Damage` postfix | Read-only observation on the receiving process; does not veto damage |
 | UI input | `Player.TakeInput` / `PlayerController.TakeInput` postfix | Blocks game input while a plugin modal is open or a panel text field has focus |
 | UI cursor | `GameCamera.UpdateMouseCapture` postfix | Holding `Alt` while any plugin panel is open releases the cursor |
