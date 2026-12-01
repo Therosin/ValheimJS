@@ -185,6 +185,7 @@ export default definePlugin(Greeter);
 | `input` | `InputBindings` | keyboard bindings + phase callbacks (client) |
 | `chat` | `ChatBindings` | server-authoritative announcements into every player's chat window |
 | `console` | `ConsoleBindings` | vanilla terminal command execution (kick/ban/save/...) from live authority |
+| `inventory` | `InventoryBindings` | server-side read/grant/take of a player's inventory via their ValheimJS client |
 | `fs` | `FileSystemBindings` | sandboxed data files |
 | `assets` | `AssetBindings` | read-only files shipped in the plugin folder |
 | `db` | `DatabaseBindings` | per-plugin document collections |

@@ -44,6 +44,7 @@ public sealed class JsHost
     private readonly Services.PermissionService? _permissions;
     private readonly Func<bool>? _worldReady;
     private readonly Core.WebClient _web;
+    private readonly Networking.PlayerInventoryService? _inventory;
     private readonly bool _ownsWeb;
     private readonly Dictionary<string, JsPlugin> _plugins = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _errors = new();
@@ -65,7 +66,8 @@ public sealed class JsHost
         Services.PermissionService? permissions = null,
         Func<bool>? worldReady = null,
         Func<string>? webAllowlist = null,
-        Core.WebClient? webClient = null)
+        Core.WebClient? webClient = null,
+        Networking.PlayerInventoryService? inventory = null)
     {
         if (!Enum.IsDefined(typeof(ProcessSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
         _processSide = side;
@@ -78,6 +80,7 @@ public sealed class JsHost
         _worldReady = worldReady;
         _ownsWeb = webClient == null;
         _web = webClient ?? new Core.WebClient(webAllowlist ?? (() => ""));
+        _inventory = inventory;
         _options = options ?? new JsRuntimeOptions();
         _root = root;
         _pluginsDir = Path.Combine(root, "plugins");
@@ -372,7 +375,8 @@ public sealed class JsHost
         _accounts,
         _permissions,
         _worldReady,
-        webClient: _web);
+        webClient: _web,
+        inventory: _inventory);
 
     private PluginServices ServicesFor(PluginManifest manifest, string directory)
     {

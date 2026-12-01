@@ -116,6 +116,7 @@ export default withMermaid(
             text: 'Runtime Internals',
             items: [
               { text: 'Ownership & Limits', link: '/runtime/' },
+              { text: 'Contracts', link: '/runtime/contracts' },
               { text: 'Engine Contract', link: '/runtime/engine-contract' },
               { text: 'Hook Map', link: '/runtime/hook-map' },
               { text: 'C# RPC Bus', link: '/runtime/rpc-bus' },

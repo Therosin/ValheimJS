@@ -41,7 +41,9 @@
     <Compile Include="..\src\Core\SpawnHandleTable.cs" LinkBase="Shared\Core" />
     <Compile Include="..\src\Networking\IRpcTransport.cs" LinkBase="Shared\Networking" />
     <Compile Include="..\src\Networking\NetworkJson.cs" LinkBase="Shared\Networking" />
+    <Compile Include="..\src\Networking\PlayerInventoryService.cs" LinkBase="Shared\Networking" />
     <Compile Include="..\src\Bindings\NetBindings.cs" LinkBase="Shared\Bindings" />
+    <Compile Include="..\src\Bindings\InventoryBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\Bindings\WebBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\Bindings\LlmBindings.cs" LinkBase="Shared\Bindings" />
     <Compile Include="..\src\LLM\**\*.cs" LinkBase="Shared\LLM" />

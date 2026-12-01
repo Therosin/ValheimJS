@@ -38,6 +38,7 @@ public class Plugin : BaseUnityPlugin
     private Core.Networking? _network;
     private Core.WebClient? _web;
     private global::ValheimJS.Networking.ChatService? _chat;
+    private global::ValheimJS.Networking.PlayerInventoryService? _playerInventory;
     internal Core.WebClient Web => _web ?? throw new InvalidOperationException("Web service has not started.");
     private World.WorldManager? _world;
     internal Core.Networking Network => _network ?? throw new InvalidOperationException("Networking has not started.");
@@ -116,6 +117,9 @@ public class Plugin : BaseUnityPlugin
         Utils.RpcBus.Install();
         _network = new Core.Networking(new global::ValheimJS.Networking.RoutedRpcTransport(), message => Logger.LogError(message));
         _chat = new global::ValheimJS.Networking.ChatService(_network);
+        _playerInventory = new global::ValheimJS.Networking.PlayerInventoryService(_network,
+            id => ValheimJS.Entities.PlayerDirectory.Get(id)?.UidValue is long uid && uid > 0 ? uid : null);
+        global::ValheimJS.Networking.PlayerInventoryClient.Install(_playerInventory);
         _web = new Core.WebClient(() => _webAllowlist.Value);
         _commands = new Core.ChatCommands(_network.Post, message => Logger.LogError(message));
         Accounts = new Services.AccountService(Path.Combine(_pluginRoot.Value, "services", "accounts"),
@@ -148,7 +152,7 @@ public class Plugin : BaseUnityPlugin
             }, networking: _network, commands: _commands, accounts: Accounts, permissions: Permissions,
             worldReady: () => GameEnvironment.WorldReady &&
                          (GameEnvironment.Dedicated || GameEnvironment.PlayerReady),
-            webClient: _web);
+            webClient: _web, inventory: _playerInventory);
         ValheimBridge.Emit = _host.Emit;
         ValheimBridge.WorldSnapshot = BuildWorldSnapshot;
     }
@@ -175,6 +179,8 @@ public class Plugin : BaseUnityPlugin
         _world = null;
         _chat?.Dispose();
         _chat = null;
+        _playerInventory?.Dispose();
+        _playerInventory = null;
         _network?.Dispose();
         _network = null;
         _web?.Dispose();

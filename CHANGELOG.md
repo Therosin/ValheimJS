@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `inventory` namespace: server-authoritative player inventory operations over the owning
+  client's responder (`valheimjs:player` channel) — `read(id, done)`, `grant(id, prefab, count,
+  quality, done)` (a full inventory drops the stack at the player's feet) and `take(id, prefab,
+  count, quality, done)`. Requests to players without a ValheimJS client time out; the trust
+  model (client-applied, client-acknowledged) is documented in the new runtime Contracts page.
+- `docs/runtime/contracts.md`: the authority/owner-relay, networking (incl. the honest
+  peer-id trust model) and inventory contracts, with sequence diagrams.
 - `console` namespace: `console.run(command)` executes vanilla terminal commands (kick, ban, save,
   ...) from live world authority — the escape hatch where no dedicated binding exists.
 - `onCharacterDied` event: vanilla mob/boss deaths observed on the simulating process (world
