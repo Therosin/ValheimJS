@@ -830,6 +830,24 @@ export interface InputApi {
 }
 
 /**
+ * Server-side reads and mutations of a player's inventory via their ValheimJS client.
+ */
+export interface InventoryApi {
+    /**
+     * Adds an item stack to a player's inventory (full inventory drops it at their feet); callback(error, replyJson).
+     */
+    grant(id: string, prefab: string, count: number, quality: number, done: (...args: unknown[]) => unknown): void;
+    /**
+     * Requests a player's inventory snapshot; callback(error, replyJson) runs on the game thread.
+     */
+    read(id: string, done: (...args: unknown[]) => unknown): void;
+    /**
+     * Removes up to a count of an item prefab from a player's inventory; quality -1 matches any. Replies {ok:false, reason:'missing'} when short; callback(error, replyJson).
+     */
+    take(id: string, prefab: string, count: number, quality: number, done: (...args: unknown[]) => unknown): void;
+}
+
+/**
  * Native plan execution and goal scheduling mechanics.
  */
 export interface PlanningApi {
@@ -1170,6 +1188,7 @@ export interface Api {
     ai: AiApi;
     /** Availability: client only. */
     input: InputApi;
+    inventory: InventoryApi;
     planning: PlanningApi;
     AccountService: AccountServiceApi;
     net: NetApi;

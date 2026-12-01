@@ -85,6 +85,15 @@ public static class ValheimBridge
             $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
     }
 
+    public static void RaiseCharacterSpawned(string name, string prefab, bool isBoss, double x, double y, double z)
+    {
+        Emit?.Invoke("onCharacterSpawned",
+            $"{{\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"isBoss\":{(isBoss ? "true" : "false")}," +
+            $"\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+    }
+
     public static void RaiseItemAdded(
         string item, string? prefab, int count, int quality, long crafterId, string crafterName)
     {

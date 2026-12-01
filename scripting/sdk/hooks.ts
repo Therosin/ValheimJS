@@ -71,3 +71,13 @@ export interface CharacterDiedPayload {
     y: number;
     z: number;
 }
+
+/** A vanilla creature body became active (also on reactivation after body unload). */
+export interface CharacterSpawnedPayload {
+    name: string;
+    prefab: string;
+    isBoss: boolean;
+    x: number;
+    y: number;
+    z: number;
+}

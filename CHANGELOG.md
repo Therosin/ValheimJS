@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `onCharacterSpawned` event: vanilla creature bodies becoming active (`Character.Awake`
+  postfix; re-fires after body unload). With `onCharacterDied` this completes vanilla-mob
+  observation for spawn/kill quest logic.
 - `inventory` namespace: server-authoritative player inventory operations over the owning
   client's responder (`valheimjs:player` channel) — `read(id, done)`, `grant(id, prefab, count,
   quality, done)` (a full inventory drops the stack at the player's feet) and `take(id, prefab,

@@ -163,6 +163,7 @@ export default definePlugin(Greeter);
 | `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
 | `onContainerOpened` | `{ name, prefab, x, y, z }` | `InventoryGui.Show` postfix, local player's client only (NPC panels excluded) |
 | `onCharacterDied` | `{ name, prefab, isPlayer, isBoss, x, y, z }` | `Character.OnDeath` postfix, simulating process (vanilla mobs/bosses; players use `onPlayerDied`) |
+| `onCharacterSpawned` | `{ name, prefab, isBoss, x, y, z }` | `Character.Awake` postfix, body-activation observation (fires again after body unload) |
 
 ## Bindings (`host.api`)
 
