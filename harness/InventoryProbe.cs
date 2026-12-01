@@ -74,7 +74,39 @@ internal static class InventoryProbe
         Drain(queue, () => timedOut, pump: PumpAll);
         Assert(timedOut, "timeout did not surface as an error");
 
-        Console.WriteLine("PASS: inventory transport read/grant/take round-trips, unknown players and timeouts");
+        // Player host: ServerPeer is 0 there, and local delivery carries the host's own uid —
+        // the authority's own id must be accepted by the responder's sender check.
+        transport.DelayRequests = false;
+        var hostNetwork = new Network(transport, _ => { });
+        HostNetwork = hostNetwork;
+        using var host = new PlayerInventoryService(hostNetwork, id => id == "me" ? 42 : null, ownPeerId: () => 42);
+        var hostReplies = 0;
+        host.Request("host", "me", "inv:read", "{}", (error, reply) =>
+        {
+            hostReplies++;
+            Assert(error == null, "player-host local request failed: " + error);
+            Assert(reply != null && reply.Contains("\"Wood\""), "player-host read lost payload: " + reply);
+        });
+        Drain(queue, () => hostReplies == 1, PumpAll);
+        Assert(hostReplies == 1, "player-host local request did not complete");
+
+        // Plugin unload: releasing the owner cancels pending callbacks; a later late reply
+        // (or timeout) must not invoke the released callback.
+        transport.DelayRequests = true;
+        var releasedCallbackRan = false;
+        var releasedBeforeSettle = new[] { false };
+        server.Request("probe", "42", "inv:read", "{}", (error, _) =>
+        {
+            if (releasedBeforeSettle[0]) releasedCallbackRan = true;
+        }, timeoutMs: 30000);
+        server.Release("probe");
+        releasedBeforeSettle[0] = true;
+        transport.DelayRequests = false;
+        Thread.Sleep(150);
+        PumpAll();
+        Assert(!releasedCallbackRan, "released plugin's inventory callback still ran");
+
+        Console.WriteLine("PASS: inventory transport read/grant/take round-trips, unknown players, timeouts, player-host local delivery and owner release");
         return 0;
     }
 
@@ -83,10 +115,12 @@ internal static class InventoryProbe
         // Completions are posted to the owning Network's queue, not the probe's.
         ServerNetwork?.Pump();
         ClientNetwork?.Pump();
+        HostNetwork?.Pump();
     }
 
     private static Network? ServerNetwork;
     private static Network? ClientNetwork;
+    private static Network? HostNetwork;
 
     private static void Drain(ConcurrentQueue<Action> queue, Func<bool> until, Action? pump = null)
     {

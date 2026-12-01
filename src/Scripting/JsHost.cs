@@ -304,6 +304,9 @@ public sealed class JsHost
         _plugins.Clear();
         _runtime?.Dispose();
         _runtime = null;
+        // Releases the previous catalog's binder scopes (net subscriptions, pending requests);
+        // host-owned services passed into the context outlive a reload.
+        _bindings?.Dispose();
         _bindings = null;
     }
 

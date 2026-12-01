@@ -21,6 +21,9 @@ internal sealed class InventoryBindings : JsBindings
         Context.Inventory ?? throw new InvalidOperationException(
             "inventory: the host did not supply the inventory service");
 
+    /// <summary>Cancels this plugin's pending inventory requests; the service itself is host-owned.</summary>
+    public override void Release(string plugin) => Service.Release(plugin);
+
     [JsBinding(Scoped = true,
         Description = "Requests a player's inventory snapshot; callback(error, replyJson) runs on the game thread.")]
     public void Read(string plugin, string id, JsCallback done) =>

@@ -22,12 +22,19 @@ public sealed class PlayerInventoryService : IDisposable
     internal const int MaxTimeoutMs = 60000;
     private readonly Network _network;
     private readonly Func<string, long?> _peerFor;
+    private readonly Func<long> _ownPeerId;
     private readonly NetworkScope _scope;
 
-    public PlayerInventoryService(Network network, Func<string, long?> peerFor)
+    /// <summary>
+    /// <paramref name="ownPeerId"/> returns this process's routed uid when it may act as the
+    /// inventory authority for its local player (player host / single player), or 0. Needed
+    /// because <c>ServerPeer</c> is 0 on a player host: local delivery carries the host's own id.
+    /// </summary>
+    public PlayerInventoryService(Network network, Func<string, long?> peerFor, Func<long>? ownPeerId = null)
     {
         _network = network ?? throw new ArgumentNullException(nameof(network));
         _peerFor = peerFor ?? throw new ArgumentNullException(nameof(peerFor));
+        _ownPeerId = ownPeerId ?? (() => 0);
         _scope = network.OpenScope();
     }
 
@@ -70,13 +77,20 @@ public sealed class PlayerInventoryService : IDisposable
         _scope.Request(owner, peer.Value, Channel, op, requestJson, timeoutMs, done);
     }
 
+    /// <summary>Cancels pending requests owned by a plugin and drops its registrations (unload/reload).</summary>
+    public void Release(string owner) => _scope.Release(owner);
+
     private Func<NetworkMessage, string, string?> EnforceSender(Func<string, string> apply)
     {
         return (message, requestJson) =>
         {
             // Sender is a routed peer-id assertion (see the networking contract): acceptable
             // for the same trust level as vanilla, never treated as proof of integrity.
-            if (message.Sender != _network.ServerPeer)
+            // On a player host the authority's own requests are delivered locally, carrying the
+            // host's own uid (ServerPeer is 0 there), so the authority's own id is accepted too.
+            var serverPeer = _network.ServerPeer;
+            if (message.Sender <= 0 ||
+                (message.Sender != serverPeer && message.Sender != _ownPeerId()))
             {
                 return NetworkJson.Write(new Reply(false, "inventory: request did not come from the server"));
             }

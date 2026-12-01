@@ -121,7 +121,8 @@ public class Plugin : BaseUnityPlugin
         _network = new Core.Networking(new global::ValheimJS.Networking.RoutedRpcTransport(), message => Logger.LogError(message));
         _chat = new global::ValheimJS.Networking.ChatService(_network);
         _playerInventory = new global::ValheimJS.Networking.PlayerInventoryService(_network,
-            id => ValheimJS.Entities.PlayerDirectory.Get(id)?.UidValue is long uid && uid > 0 ? uid : null);
+            id => ValheimJS.Entities.PlayerDirectory.Get(id)?.UidValue is long uid && uid > 0 ? uid : null,
+            ownPeerId: () => GameEnvironment.IsServer() && ZNet.instance != null ? ZNet.GetUID() : 0);
         global::ValheimJS.Networking.PlayerInventoryClient.Install(_playerInventory);
         _eventRelay = new global::ValheimJS.Networking.EventRelay(_network,
             (eventName, json) => ValheimBridge.Emit?.Invoke(eventName, json),
