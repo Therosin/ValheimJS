@@ -74,15 +74,29 @@ public static class ValheimBridge
             $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
     }
 
+    /// <summary>
+    /// Publishes a vanilla creature death through the event relay: the authority emits it to
+    /// plugins (dedup by ZDOID), a client relays it to the authority. Exactly one process owns
+    /// the occurrence, so exactly one path runs.
+    /// </summary>
     public static void RaiseCharacterDied(
-        string name, string prefab, bool isPlayer, bool isBoss, double x, double y, double z)
+        string zdoId, string name, string prefab, bool isPlayer, bool isBoss, double x, double y, double z)
     {
-        Emit?.Invoke("onCharacterDied",
-            $"{{\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"isPlayer\":{(isPlayer ? "true" : "false")}," +
+        var json =
+            $"{{\"zdoId\":{Quote(zdoId)},\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"isPlayer\":{(isPlayer ? "true" : "false")}," +
             $"\"isBoss\":{(isBoss ? "true" : "false")}," +
             $"\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
             $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
-            $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+            $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+        var relay = Plugin.RelayOrNull;
+        if (relay != null)
+        {
+            relay.Publish("onCharacterDied", zdoId, json);
+        }
+        else
+        {
+            Emit?.Invoke("onCharacterDied", json);
+        }
     }
 
     public static void RaiseCharacterSpawned(string name, string prefab, bool isBoss, double x, double y, double z)

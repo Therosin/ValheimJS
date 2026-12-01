@@ -21,6 +21,7 @@ internal static class CharacterDeathHook
 
         var position = __instance.transform.position;
         ValheimBridge.RaiseCharacterDied(
+            __instance.GetZDOID().ToString(),
             __instance.m_name,
             __instance.gameObject.name.Replace("(Clone)", string.Empty),
             isPlayer: false,

@@ -39,6 +39,9 @@ public class Plugin : BaseUnityPlugin
     private Core.WebClient? _web;
     private global::ValheimJS.Networking.ChatService? _chat;
     private global::ValheimJS.Networking.PlayerInventoryService? _playerInventory;
+    private global::ValheimJS.Networking.EventRelay? _eventRelay;
+    /// <summary>The process's event relay; null before shared startup (hooks fall back to local emit).</summary>
+    internal static global::ValheimJS.Networking.EventRelay? RelayOrNull { get; private set; }
     internal Core.WebClient Web => _web ?? throw new InvalidOperationException("Web service has not started.");
     private World.WorldManager? _world;
     internal Core.Networking Network => _network ?? throw new InvalidOperationException("Networking has not started.");
@@ -120,6 +123,9 @@ public class Plugin : BaseUnityPlugin
         _playerInventory = new global::ValheimJS.Networking.PlayerInventoryService(_network,
             id => ValheimJS.Entities.PlayerDirectory.Get(id)?.UidValue is long uid && uid > 0 ? uid : null);
         global::ValheimJS.Networking.PlayerInventoryClient.Install(_playerInventory);
+        _eventRelay = new global::ValheimJS.Networking.EventRelay(_network,
+            (eventName, json) => ValheimBridge.Emit?.Invoke(eventName, json));
+        RelayOrNull = _eventRelay;
         _web = new Core.WebClient(() => _webAllowlist.Value);
         _commands = new Core.ChatCommands(_network.Post, message => Logger.LogError(message));
         Accounts = new Services.AccountService(Path.Combine(_pluginRoot.Value, "services", "accounts"),
@@ -181,6 +187,9 @@ public class Plugin : BaseUnityPlugin
         _chat = null;
         _playerInventory?.Dispose();
         _playerInventory = null;
+        _eventRelay?.Dispose();
+        _eventRelay = null;
+        RelayOrNull = null;
         _network?.Dispose();
         _network = null;
         _web?.Dispose();

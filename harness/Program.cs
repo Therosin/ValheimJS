@@ -19,6 +19,7 @@ if (args.Contains("--probe-networking")) return NetworkingProbe.Run();
 if (args.Contains("--probe-commands")) return CommandProbe.Run();
 if (args.Contains("--probe-inspect")) return InspectProbe.Run();
 if (args.Contains("--probe-inventory")) return InventoryProbe.Run();
+if (args.Contains("--probe-relay")) return RelayProbe.Run();
 if (args.Contains("--probe-accounts")) return AccountProbe.Run();
 if (args.Contains("--probe-management")) return ManagementProbe.Run();
 if (args.Contains("--probe-world")) return WorldProbe.Run();

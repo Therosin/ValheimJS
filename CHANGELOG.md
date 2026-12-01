@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-- Live-verified semantics: `onCharacterDied` fires on the mob's ZDO owner — for mobs a player is
-  fighting that is the engaging player's client (vanilla transfers mob ownership), not the server.
-  Documented in the hook map and contracts page.
+- Event relay: client-observed mob deaths (`Character.OnDeath` runs on the engaging player's
+  client because vanilla transfers mob ownership) are forwarded to the authority, which
+  re-emits `onCharacterDied` with at-most-once semantics — first report of a ZDOID within a
+  30 s window wins, later duplicates (ownership races) are dropped. Payload gains a stable
+  `zdoId` key. Design documented in `docs/runtime/contracts.md`; new relay harness probe.
 - `onCharacterSpawned` event: vanilla creature bodies becoming active (`Character.Awake`
   postfix; re-fires after body unload). With `onCharacterDied` this completes vanilla-mob
   observation for spawn/kill quest logic.

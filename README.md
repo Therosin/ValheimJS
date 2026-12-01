@@ -162,7 +162,7 @@ export default definePlugin(Greeter);
 | `onPlayerPickup` | `{ item, prefab, count }` | `Humanoid.Pickup` postfix, local player's client only |
 | `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
 | `onContainerOpened` | `{ name, prefab, x, y, z }` | `InventoryGui.Show` postfix, local player's client only (NPC panels excluded) |
-| `onCharacterDied` | `{ name, prefab, isPlayer, isBoss, x, y, z }` | `Character.OnDeath` postfix on the mob's ZDO owner — the engaging player's client for player-fought mobs (players use `onPlayerDied`) |
+| `onCharacterDied` | `{ zdoId, name, prefab, isPlayer, isBoss, x, y, z }` | `Character.OnDeath` postfix on the mob's ZDO owner, auto-relayed to the authority with ZDOID dedup — server plugins see every death exactly once |
 | `onCharacterSpawned` | `{ name, prefab, isBoss, x, y, z }` | `Character.Awake` postfix, body-activation observation (fires again after body unload) |
 
 ## Bindings (`host.api`)

@@ -38,8 +38,39 @@ Two consequences for plugins:
 
 **Mob ownership transfers.** Vanilla moves a mob's ZDO ownership to the player engaging it, so
 mob AI and death (`Character.OnDeath`) execute on that player's client — the authority only
-simulates mobs nobody is fighting. Server plugins needing authoritative kill counts therefore
-observe `onCharacterDied` in their client branch and relay it over `net`.
+simulates mobs nobody is fighting. The host handles this with the **event relay**: the host
+publishes one-time world events to plugins with at-most-once delivery no matter which process
+observed them; plugin code just subscribes.
+
+### Event relay contract (`onCharacterDied`)
+
+```mermaid
+sequenceDiagram
+    participant H as Hook (Character.OnDeath)
+    participant O as Owning process<br/>(engaging player's client)
+    participant A as Authority (dedup)
+    participant P as Plugins (JS)
+    H->>O: death observed, key = character ZDOID
+    O->>A: relay (key, payload) over valheimjs:relay
+    A->>A: first report of key within 30 s window?
+    alt first report
+        A->>P: onCharacterDied payload
+    else duplicate (ownership race)
+        A-->>A: drop silently
+    end
+```
+
+- **Agreement model**: every report of the same occurrence carries the same stable key (the
+  character's ZDOID). The authority publishes the *first* report of a key within a 30-second
+  window and drops later ones — races where two processes observe the same death during an
+  ownership transfer collapse into one plugin event. First-report-wins, not quorum: with a
+  stable identity there is nothing to agree on and no observer is privileged.
+- **Scope**: relayed content is observational. Relayable event names are an allowlist in the
+  host; per-process observation events (`onPlayerPickup`, `onItemAdded`, `onContainerOpened`)
+  and body-activation (`onCharacterSpawned`) are *not* relayed — those are local-view events by
+  definition. `onCharacterSpawned` still fires on every process where a body activates.
+- **Trust**: relayed sender ids are client assertions (see the networking contract below); the
+  relay gives uniform event visibility, not anti-cheat.
 
 ### Owner-relay contract (`players.*` mutations)
 

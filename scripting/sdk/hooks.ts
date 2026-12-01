@@ -59,8 +59,10 @@ export interface ContainerOpenedPayload {
     z: number;
 }
 
-/** A vanilla creature (mob/boss) died on the simulating process. Players use onPlayerDied. */
+/** A vanilla creature (mob/boss) died. Players use onPlayerDied. Relayed to the authority when the owner was a client; deduplicated by ZDO id. */
 export interface CharacterDiedPayload {
+    /** Stable ZDO id of the dead character — the occurrence key. */
+    zdoId: string;
     /** Character display name. */
     name: string;
     /** Prefab name (Clone suffix stripped), e.g. "Boar", "Eikthyr". */
