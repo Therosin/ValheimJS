@@ -64,7 +64,9 @@ sequenceDiagram
   character's ZDOID). The authority publishes the *first* report of a key within a 30-second
   window and drops later ones — races where two processes observe the same death during an
   ownership transfer collapse into one plugin event. First-report-wins, not quorum: with a
-  stable identity there is nothing to agree on and no observer is privileged.
+  stable identity there is nothing to agree on and no observer is privileged. Delivery is
+  best effort: a vanilla-only client has no reporter, so deaths of vanilla-client-owned mobs
+  are not observed at all.
 - **Scope**: relayed content is observational. Relayable event names are an allowlist in the
   host; per-process observation events (`onPlayerPickup`, `onItemAdded`, `onContainerOpened`)
   and body-activation (`onCharacterSpawned`) are *not* relayed — those are local-view events by
@@ -150,8 +152,8 @@ sequenceDiagram
 ```
 
 - `inventory.read(id, done)` returns a snapshot `{items: [{prefab, count, quality, variant}]}`.
-- `inventory.take(id, prefab, count, done)` removes owned items; replies
-  `{ok: false, reason: "missing"}` when the client does not hold enough.
+- `inventory.take(id, prefab, count, quality, done)` removes owned items; `quality: -1` matches
+  any stack. Replies `{ok: false, reason: "missing", held}` when the client does not hold enough.
 - **Availability is conditional**: only a peer running ValheimJS (same protocol) can answer.
   Requests to vanilla-only clients time out — degrade to `players.dropItem` there.
 - **Trust model**: the client applies changes and reports honestly *if unmodified*. A modified

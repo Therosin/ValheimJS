@@ -149,7 +149,7 @@ public sealed class EventRelay : IDisposable
 
     private static bool IsRelayable(string eventName) => Array.IndexOf(RelayableEvents, eventName) >= 0;
 
-    private static double DefaultClock() => DateTime.UtcNow.Ticks / 10000000.0;
+    private static double DefaultClock() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
 
     public void Dispose() => _scope?.Dispose();
 

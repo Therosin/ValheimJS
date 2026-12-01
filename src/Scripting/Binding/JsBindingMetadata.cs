@@ -127,11 +127,12 @@ public sealed class JsMethodMetadata
 
 public sealed class JsParameterMetadata
 {
-    public JsParameterMetadata(string name, JsTypeRef type, Type clrType)
+    public JsParameterMetadata(string name, JsTypeRef type, Type clrType, bool optional = false)
     {
         Name = name;
         Type = type;
         ClrType = clrType;
+        Optional = optional;
     }
 
     public string Name { get; }
@@ -140,6 +141,9 @@ public sealed class JsParameterMetadata
 
     /// <summary>The CLR parameter type; used by the bridge to coerce numbers.</summary>
     public Type ClrType { get; }
+
+    /// <summary>True when the .NET parameter declares a default value; the bridge fills it when the JS caller omits the argument.</summary>
+    public bool Optional { get; }
 }
 
 /// <summary>One attributed binding class: its namespace and visible methods.</summary>
@@ -405,7 +409,8 @@ public static class JsBindingDiscovery
                         parameterType = parameterType.AsNullable();
                     }
 
-                    parameterMetadata.Add(new JsParameterMetadata(parameter.Name ?? "arg", parameterType, parameter.ParameterType));
+                    parameterMetadata.Add(new JsParameterMetadata(parameter.Name ?? "arg", parameterType,
+                        parameter.ParameterType, parameter.HasDefaultValue));
                 }
 
                 if (!signatureValid)
@@ -435,6 +440,11 @@ public static class JsBindingDiscovery
                 {
                     errors.Add($"{methodWhere}: ReturnKind.Native requires Returns = \"<TypeScript type>\" for declarations.");
                     continue;
+                }
+
+                if (method.GetCustomAttributesData().Any(attribute => attribute.AttributeType.Name == "JsNullableAttribute"))
+                {
+                    returnType = returnType.AsNullable();
                 }
 
                 var qualified = nameSpace + "." + exportedName;

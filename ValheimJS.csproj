@@ -70,7 +70,7 @@
   <Import Project="Valheim.targets" />
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
     <ItemGroup>
-      <DeployFiles Include="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).pdb;$(TargetDir)Jint.dll;$(TargetDir)Acornima.dll" />
+      <DeployFiles Include="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).pdb;$(TargetDir)Jint.dll;$(TargetDir)Acornima.dll;$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" />
     </ItemGroup>
     <MakeDir Directories="$(DeployDir)" />
     <Copy SourceFiles="@(DeployFiles)" DestinationFolder="$(DeployDir)" SkipUnchangedFiles="true" />

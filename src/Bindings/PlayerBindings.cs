@@ -111,6 +111,7 @@ internal sealed class PlayerBindings : JsBindings
         Routed(zdo, "RPC_AddStatusEffect", hash, false, 0, 0f, 0);
     }
 
+    [JsNullable]
     [JsBinding(Description = "Drops an item stack at a player's position (vanilla clients pick it up). Authority only.")]
     public string? DropItem(string id, string prefabName, int count, int quality = 1)
     {

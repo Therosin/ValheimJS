@@ -32,7 +32,7 @@ Internal reference documenting the Harmony capture points evaluated from decompi
 | `onPlayerPickup` | `Humanoid.Pickup` postfix (local player's client) | Manual and auto-pickup share the funnel; the server never sees remote pickups |
 | `onItemAdded` | `Inventory.AddItem` name-overload postfix (local player's client) | Crafted and granted stacks; pickup uses the ItemData overload and is reported by `onPlayerPickup` |
 | `onContainerOpened` | `InventoryGui.Show(container)` postfix (local player's client) | The UI-open moment; plugin-driven NPC panels excluded |
-| `onCharacterDied` | `Character.OnDeath` postfix on the mob's **ZDO owner**, auto-relayed to the authority (dedup by ZDOID) | For mobs a player is fighting that is the *engaging player's client*; server plugins receive every death exactly once regardless of who owned the mob |
+| `onCharacterDied` | `Character.OnDeath` postfix on the mob's **ZDO owner**, relayed to the authority (dedup by ZDOID within 30 s) | Best-effort delivery: for mobs a player is fighting that is the *engaging player's client* — a vanilla-only client has no reporter, so those deaths are invisible to the server |
 | `onCharacterSpawned` | `Character.Awake` postfix (body activation) | "Body is here", not world-first-spawn; fires again after body unload/reload |
 | `onDamage` | `Character.Damage` postfix | Read-only observation on the receiving process; does not veto damage |
 | UI input | `Player.TakeInput` / `PlayerController.TakeInput` postfix | Blocks game input while a plugin modal is open or a panel text field has focus |

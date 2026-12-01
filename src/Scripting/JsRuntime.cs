@@ -264,6 +264,8 @@ internal sealed class JsRuntime : IDisposable
     /// <summary>
     /// Live plugin facts for the host's inspect command: hooks, live timer count, export names
     /// and the plugin's <c>ctx.state</c> as clamped JSON. Null when the plugin is not loaded.
+    /// Serialization runs in the plugin's scope (a <c>toJSON</c> must not leak host-owned
+    /// timers), failures are isolated to the state field, and truncation keeps valid JSON.
     /// </summary>
     internal string? Inspect(string plugin)
     {
@@ -273,12 +275,20 @@ internal sealed class JsRuntime : IDisposable
         }
 
         var state = registration.Context.Get("state");
-        var stateJson = state != null && !state.IsUndefined() && !state.IsNull()
-            ? Json.Stringify(_engine, state)?.ToString() ?? "null"
-            : "null";
-        if (stateJson.Length > StateClamp)
+        var stateJson = "null";
+        if (state != null && !state.IsUndefined() && !state.IsNull())
         {
-            stateJson = stateJson[..StateClamp] + "…";
+            try
+            {
+                var serialized = Run(registration.Name, () => Json.Stringify(_engine, state)?.ToString());
+                stateJson = serialized != null && serialized.Length > StateClamp
+                    ? ValheimJS.Utils.Json.Quote(serialized[..StateClamp] + "…(truncated)")
+                    : serialized ?? "null";
+            }
+            catch (Exception exception)
+            {
+                stateJson = ValheimJS.Utils.Json.Quote("unserializable: " + JsErrorText.Describe(exception));
+            }
         }
 
         var hooks = registration.Hooks.Keys
@@ -292,7 +302,7 @@ internal sealed class JsRuntime : IDisposable
             : Enumerable.Empty<string>();
         return "{\"name\":" + ValheimJS.Utils.Json.Quote(registration.Name) +
                ",\"hooks\":[" + string.Join(",", hooks) + "]" +
-               ",\"timers\":" + _timers.Values.Count(timer => timer.Plugin == plugin) +
+               ",\"timers\":" + _timers.Values.Count(timer => timer.Plugin == registration.Name) +
                ",\"exports\":[" + string.Join(",", exports) + "]" +
                ",\"state\":" + stateJson + "}";
     }

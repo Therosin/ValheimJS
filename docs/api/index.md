@@ -77,7 +77,7 @@ Do not attempt to work around these missing areas:
 - JS profile/policy editing (use native `!manage:*` commands)
 - Intercepting or cancelling damage (or any vanilla-behavior veto)
 - Creating new prefabs, items, or Unity assets from script
-- Mutating arbitrary world containers from JS (roadmap gap)
+- Moving stacks between arbitrary world containers and enforcing slot limits from JS (authority-owned container `add`/`remove` already work)
 
 See the [API Roadmap](/runtime/roadmap) for how new bindings are designed and verified, and
 [Contracts](/runtime/contracts) for the authority, networking and inventory agreements behind

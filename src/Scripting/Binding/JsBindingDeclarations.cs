@@ -122,7 +122,7 @@ public static class JsBindingDeclarations
         }
 
         var parameters = string.Join(", ", method.Parameters.Select(parameter =>
-            $"{parameter.Name}: {parameter.Type.ToTypeScript()}"));
+            $"{parameter.Name}{(parameter.Optional ? "?" : "")}: {parameter.Type.ToTypeScript()}"));
         builder.AppendLine($"    {method.Name}({parameters}): {method.ReturnType.ToTypeScript()};");
     }
 

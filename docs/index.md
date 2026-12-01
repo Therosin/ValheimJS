@@ -39,7 +39,7 @@ features:
     link: /guide/chat-commands
     linkText: Register commands
   - title: Authority-Side Player Mutations
-    details: Heal, teleport, apply status effects, and grant or take inventory items — server-authoritative relays of vanilla owner-executed RPCs, with contracts documented.
+    details: Heal, teleport, apply status effects, and drop items — server-authoritative relays of vanilla owner-executed RPCs. Reading and granting inventory needs ValheimJS on the player's client; drop-based grants work for vanilla clients too.
     link: /runtime/contracts
     linkText: Read the contracts
   - title: Networking & Binary Sync

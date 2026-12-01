@@ -543,7 +543,7 @@ export interface PlayersApi {
     /**
      * Drops an item stack at a player's position (vanilla clients pick it up). Authority only.
      */
-    dropItem(id: string, prefabName: string, count: number, quality: number): string;
+    dropItem(id: string, prefabName: string, count: number, quality?: number): string | null;
     /**
      * One connected player by routed uid or platform id, or null.
      */

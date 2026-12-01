@@ -121,7 +121,8 @@ interface ValheimPlayer {
 - `online()` returns the authority-owned roster (connected peers with spawned characters plus the host's local player; loading players without character ZDOs are omitted until spawned). This method is not installed on clients.
 - `get(id)` resolves a known player on either side (`null` when offline/unknown).
 - Always map `uid` or `platformId` to a persistent account id via `AccountService.fromPeer(uid)` instead of keying durable data by `name` or `uid`.
-- The mutation methods (`heal`/`teleport`/`applyStatus`/`dropItem`) relay vanilla owner-executed RPCs — vanilla's own authority model. A player's **inventory and stamina stay client-owned**: drops are the only grant path for vanilla clients; a live client-side inventory grant needs a ValheimJS client receiver and is not built yet.
+- The RPC mutations (`heal`/`teleport`/`applyStatus`) relay vanilla owner-executed RPCs — vanilla's own authority model — and work for vanilla clients. `dropItem` is different: it instantiates an item on the authority at the player's position (no RPC, no relay).
+- Real inventory operations (`inventory.read/grant/take`) are applied by the player's own ValheimJS client and need it installed; vanilla-only clients cannot answer them. Stamina and skill writes have no vanilla authority path and remain unavailable.
 
 ## `draw`
 

@@ -25,11 +25,10 @@ This is a planning document. The [API Reference](/api/), generated SDK declarati
 | Chat output | `chat.announce` — server-authoritative announcements into every peer's chat window |
 | Console | `console.run` — vanilla terminal commands (kick, ban, save, ...) from live authority |
 
-These do not yet expose player-owned inventory or stats writes, or custom Unity asset registration.
-Player mutations ride vanilla's own authority model: `players.heal/teleport/applyStatus/dropItem`
-relay owner-executed RPCs. A live client-side inventory grant (server → owning client's
-`Inventory.AddItem`) still needs a ValheimJS client receiver. NPC inventory access and the vanilla
-NPC container UI are separate from player inventory.
+Player stats writes remain unavailable. Player inventory reads, grants and takes are live:
+`inventory.read/grant/take` are applied by the player's ValheimJS client (see
+[Contracts](/runtime/contracts)); `players.dropItem` instantiates on the authority for
+vanilla-client compatibility.
 
 ## Binding gaps for NPCs & containers
 
@@ -55,9 +54,9 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 
 - [ ] `world.object(id)` — resolve a ZDO id to position, prefab, and owner (inverse of `idOf`)
 - [ ] Authority-gated `world.setData(id, key, value)` / `world.removeData(id, key)` for non-spawned ZDOs
-- [ ] Container mutation: ownership claim, add/remove/move, slot limits for arbitrary world containers
+- [ ] Container depth: moving stacks between arbitrary world containers and slot-limit enforcement (`add`/`remove` on an authority-owned container already work)
 - [ ] Character stats/mutations: owned health/stamina/eitr writes through the owner-op primitive
-- [ ] Inventory handles: player inventory query/grant/remove behind the same async contract
+- [x] Inventory handles: player inventory query/grant/remove — shipped as `inventory.read/grant/take` (client-applied, acknowledged)
 - [ ] Character ZDO ownership and authority helpers for plugin-driven entities
 - [ ] NPC dormancy records
 - [ ] Entity state: declared fields mapped to ZDO keys vs coalesced sync, with join snapshots
@@ -66,7 +65,7 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 
 | Candidate | Why it matters | Source / integration question |
 |---|---|---|
-| Player inventory handles | Shops, quests, real grants | Player inventory is client-owned; server-visible drops exist (`players.dropItem`). A live grant needs a ValheimJS client receiver over the shared channel — design the request/ack contract and its trust model first |
+| Player inventory handles | Shops, quests, real grants | `inventory.read/grant/take` cover the basics (client-applied, acknowledged). Missing: stack/move/slot-limit operations and richer item matching beyond prefab name |
 | Player stamina/skill writes | World rules, progression | Stamina is client-local (`Player.UpdateStamina` writes the owner ZDO); no authority relay exists in vanilla |
 | Build / interaction / crafting hooks | Regions, automation, quests | Choose funnels on the deciding process rather than non-authoritative client UI hooks |
 | Opt-in damage cancellation | PvP rules and safe areas | Current `onDamage` observes post-call; vetoing requires a different interception contract |
@@ -99,9 +98,9 @@ JS/TS surface? Verdicts against the most-downloaded list, from the plugin side:
 |---|---|---|
 | Server admin command packs (Server devcommands) | ✅ buildable | Native command registry, roles/permissions, `!manage:*`; `console.run` covers vanilla commands |
 | Server utilities (MOTD, welcome, playtime, Discord hooks) | ✅ buildable | Join/leave/spawned events, `chat.announce`, `web`, `db`, accounts |
-| Quick Stack Store Sort (container/player inventory logic) | ❌ | Player inventory is client-owned and invisible to the server; container mutation is an outstanding gap |
-| Marketplace-style economy | ⚠️ half | Ledger (`db`), shop UI (YAML panels), grants (`players.dropItem`) work; selling is blocked because a player's inventory cannot be read or debited server-side |
-| Quest mods (talk/kill/collect) | ⚠️ half | NPC talk-quests are strong (NPC system + YAML UI); kill-quests for vanilla mobs work via `onCharacterDied`; item-collection quests need inventory reads |
+| Quick Stack Store Sort (container/player inventory logic) | ⚠️ half | Player inventory logic works (`inventory.*`); missing: moving stacks between arbitrary world containers and slot-limit enforcement |
+| Marketplace-style economy | ✅ buildable | Ledger (`db`), shop UI (YAML panels), delivery via `inventory.grant` (real inventory; vanilla-only clients fall back to `players.dropItem`, a floor drop the player must pick up) and debit via `inventory.take` |
+| Quest mods (talk/kill/collect) | ✅ buildable | NPC talk-quests (NPC system + YAML UI); kill-quests via `onCharacterDied`; item-collection quests via `inventory.read/take` |
 | CLLC-style creature scaling | ❌ | No vanilla-spawn interception, no creature-stat or drop-rate writes from JS |
 | EpicLoot | ❌ | Premise is custom content registration (prefabs/ItemData/loot tables), which does not exist |
 | PlantEverything | ⚠️ crude | Vanilla-prefab spawning approximates planting; cultivator integration and new flora need prefab/piece registration |
@@ -110,11 +109,12 @@ JS/TS surface? Verdicts against the most-downloaded list, from the plugin side:
 
 Three primitives decide most of the ❌/⚠️ rows, in leverage order:
 
-1. **Player inventory read/mutate** — a ValheimJS client receiver applying server-authorized
-   changes to the owning client's `Inventory` (vanilla keeps it client-owned), plus server-side
-   handles. Flips inventory logic, economy selling, and item quests.
-2. **Vanilla world-event observation** — mob spawn events and loot-drop rolls (death is done via
-   `onCharacterDied`). Observation only; veto stays a separate contract.
+1. ~~**Player inventory read/mutate**~~ — **done**: `inventory.read/grant/take` (client-applied,
+   acknowledged); remaining depth: stack/move/slot-limit operations and item matching beyond
+   prefab name.
+2. **Vanilla world-event observation** — loot-drop rolls. Mob spawn observation exists as
+   `onCharacterSpawned` (body activation, which repeats after body unload/reload) and death via
+   `onCharacterDied`. Observation only; veto stays a separate contract.
 3. **Custom content registration** — items/recipes/prefabs/pieces. Deferred until the platform
    primitives above are proven.
 
