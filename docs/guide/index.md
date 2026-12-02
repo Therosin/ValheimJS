@@ -70,4 +70,4 @@ Examples inside the ValheimJS monorepo under `scripting/plugins/` or `scripting/
 | Resolve persistent player accounts and roles | [Accounts & Permissions](/guide/accounts) |
 | Browse all JS namespaces and signatures | [API Reference](/api/) |
 | Build autonomous NPCs with perception and behaviour trees | [NPCs & AI](/npc/) |
-| Modify the C# runtime or inspect Harmony hooks | [Runtime Internals](/runtime/) |
+| Modify the C# runtime or inspect Harmony hooks | [Runtime Internals](/runtime/) and [Contracts](/runtime/contracts) |

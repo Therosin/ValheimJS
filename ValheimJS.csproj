@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Jint/Acornima must sit next to the plugin in the game: BepInEx resolves plugin-folder
-       assemblies, and the game does not ship them. System.Runtime.CompilerServices.Unsafe 6.0.0
-       is already present in the game, so it stays out of the deploy list. -->
+  <!-- Jint/Acornima/Unsafe must sit next to the plugin in the game: BepInEx resolves
+       plugin-folder assemblies, and neither the client nor the dedicated server ships
+       System.Runtime.CompilerServices.Unsafe 6.0.0 (mono forwarders differ per process). -->
   <ItemGroup>
     <None Include="$(PkgJint)\lib\netstandard2.1\Jint.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="$(PkgAcornima)\lib\netstandard2.1\Acornima.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(NuGetPackageRoot)system.runtime.compilerservices.unsafe\6.0.0\lib\netstandard2.0\System.Runtime.CompilerServices.Unsafe.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <!-- Machine-specific target paths, generated from .env by Set-TargetEnv.ps1 (gitignored). -->
@@ -69,7 +70,7 @@
   <Import Project="Valheim.targets" />
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
     <ItemGroup>
-      <DeployFiles Include="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).pdb;$(TargetDir)Jint.dll;$(TargetDir)Acornima.dll" />
+      <DeployFiles Include="$(TargetDir)$(AssemblyName).dll;$(TargetDir)$(AssemblyName).pdb;$(TargetDir)Jint.dll;$(TargetDir)Acornima.dll;$(TargetDir)System.Runtime.CompilerServices.Unsafe.dll" />
     </ItemGroup>
     <MakeDir Directories="$(DeployDir)" />
     <Copy SourceFiles="@(DeployFiles)" DestinationFolder="$(DeployDir)" SkipUnchangedFiles="true" />

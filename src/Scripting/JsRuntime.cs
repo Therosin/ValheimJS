@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Jint;
 using Jint.Native;
 using Jint.Native.Function;
@@ -259,6 +260,54 @@ internal sealed class JsRuntime : IDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// Live plugin facts for the host's inspect command: hooks, live timer count, export names
+    /// and the plugin's <c>ctx.state</c> as clamped JSON. Null when the plugin is not loaded.
+    /// Serialization runs in the plugin's scope (a <c>toJSON</c> must not leak host-owned
+    /// timers), failures are isolated to the state field, and truncation keeps valid JSON.
+    /// </summary>
+    internal string? Inspect(string plugin)
+    {
+        if (!_plugins.TryGetValue(plugin, out var registration))
+        {
+            return null;
+        }
+
+        var state = registration.Context.Get("state");
+        var stateJson = "null";
+        if (state != null && !state.IsUndefined() && !state.IsNull())
+        {
+            try
+            {
+                var serialized = Run(registration.Name, () => Json.Stringify(_engine, state)?.ToString());
+                stateJson = serialized != null && serialized.Length > StateClamp
+                    ? ValheimJS.Utils.Json.Quote(serialized[..StateClamp] + "…(truncated)")
+                    : serialized ?? "null";
+            }
+            catch (Exception exception)
+            {
+                stateJson = ValheimJS.Utils.Json.Quote("unserializable: " + JsErrorText.Describe(exception));
+            }
+        }
+
+        var hooks = registration.Hooks.Keys
+            .OrderBy(hook => hook, StringComparer.Ordinal)
+            .Select(hook => ValheimJS.Utils.Json.Quote(hook));
+        var exports = registration.Exports is JsObject exportObject
+            ? exportObject.GetOwnProperties()
+                .Select(property => property.Key.ToString())
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .Select(name => ValheimJS.Utils.Json.Quote(name))
+            : Enumerable.Empty<string>();
+        return "{\"name\":" + ValheimJS.Utils.Json.Quote(registration.Name) +
+               ",\"hooks\":[" + string.Join(",", hooks) + "]" +
+               ",\"timers\":" + _timers.Values.Count(timer => timer.Plugin == registration.Name) +
+               ",\"exports\":[" + string.Join(",", exports) + "]" +
+               ",\"state\":" + stateJson + "}";
+    }
+
+    private const int StateClamp = 4000;
 
     /// <summary>Invokes one hook for one plugin; returns JSON when the handler produced a value.</summary>
     public string? Invoke(string plugin, string hook, string? payloadJson)

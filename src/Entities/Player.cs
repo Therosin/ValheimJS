@@ -120,6 +120,9 @@ public sealed class Player
 
     private ZDO? Zdo => ZDOMan.instance?.GetZDO(_characterId);
 
+    /// <summary>The player's character ZDO for authority-side mutation relays; null without a spawned character.</summary>
+    internal ZDO? CharacterZdo => Zdo;
+
     private static float FallbackMaxHealth(ZDO zdo)
     {
         var scene = ZNetScene.instance;

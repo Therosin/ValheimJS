@@ -66,7 +66,7 @@ $pluginRoot = $resolvedPluginRoot
 $buildDir = Join-Path $ProjectRoot 'bin/Release/netstandard2.1'
 $jsOut = Join-Path $ProjectRoot $JsOut
 
-$runtimeFiles = @('ValheimJS.dll', 'Jint.dll', 'Acornima.dll', 'ValheimJS.pdb')
+$runtimeFiles = @('ValheimJS.dll', 'Jint.dll', 'Acornima.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'ValheimJS.pdb')
 $pluginDir = if ($bepInEx -like '*\plugins') { Join-Path $bepInEx 'ValheimJS' } else { Join-Path $bepInEx 'plugins/ValheimJS' }
 
 foreach ($file in $runtimeFiles) {

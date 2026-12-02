@@ -37,12 +37,18 @@ public class Plugin : BaseUnityPlugin
     private readonly List<IStartupModule> _modules = new();
     private Core.Networking? _network;
     private Core.WebClient? _web;
+    private global::ValheimJS.Networking.ChatService? _chat;
+    private global::ValheimJS.Networking.PlayerInventoryService? _playerInventory;
+    private global::ValheimJS.Networking.EventRelay? _eventRelay;
+    /// <summary>The process's event relay; null before shared startup (hooks fall back to local emit).</summary>
+    internal static global::ValheimJS.Networking.EventRelay? RelayOrNull { get; private set; }
     internal Core.WebClient Web => _web ?? throw new InvalidOperationException("Web service has not started.");
     private World.WorldManager? _world;
     internal Core.Networking Network => _network ?? throw new InvalidOperationException("Networking has not started.");
     private Core.ChatCommands? _commands;
     private Commands.ManagementCommands? _managementCommands;
     private Core.ChatCommandScope? _helpCommands;
+    private Core.ChatCommandScope? _inspectCommands;
     internal static Services.AccountService? Accounts { get; private set; }
     internal static Services.PermissionService? Permissions { get; private set; }
     private static Services.AccountSessions? _accountSessions;
@@ -113,6 +119,15 @@ public class Plugin : BaseUnityPlugin
     {
         Utils.RpcBus.Install();
         _network = new Core.Networking(new global::ValheimJS.Networking.RoutedRpcTransport(), message => Logger.LogError(message));
+        _chat = new global::ValheimJS.Networking.ChatService(_network);
+        _playerInventory = new global::ValheimJS.Networking.PlayerInventoryService(_network,
+            id => ValheimJS.Entities.PlayerDirectory.Get(id)?.UidValue is long uid && uid > 0 ? uid : null,
+            ownPeerId: () => GameEnvironment.IsServer() && ZNet.instance != null ? ZNet.GetUID() : 0);
+        global::ValheimJS.Networking.PlayerInventoryClient.Install(_playerInventory);
+        _eventRelay = new global::ValheimJS.Networking.EventRelay(_network,
+            (eventName, json) => ValheimBridge.Emit?.Invoke(eventName, json),
+            isAuthority: () => GameEnvironment.IsServer());
+        RelayOrNull = _eventRelay;
         _web = new Core.WebClient(() => _webAllowlist.Value);
         _commands = new Core.ChatCommands(_network.Post, message => Logger.LogError(message));
         Accounts = new Services.AccountService(Path.Combine(_pluginRoot.Value, "services", "accounts"),
@@ -122,6 +137,13 @@ public class Plugin : BaseUnityPlugin
         _managementCommands = new Commands.ManagementCommands(_commands, Accounts, Permissions,
             user => ZNet.instance != null && ZNet.instance.IsServer() && user.PlatformId != null && ZNet.instance.IsAdmin(user.PlatformId),
             message => Logger.LogInfo(message));
+        _inspectCommands = _commands.OpenScope();
+        _inspectCommands.Register("host", new Commands.InspectCommand(
+            () => _host == null
+                ? (IReadOnlyList<(string Name, string Version, bool Failed)>)Array.Empty<(string, string, bool)>()
+                : _host.Plugins.Select(plugin => (plugin.Name, plugin.Manifest.Version, plugin.Failed)).ToList(),
+            name => _host?.InspectPlugin(name),
+            user => ZNet.instance != null && ZNet.instance.IsServer() && user.PlatformId != null && ZNet.instance.IsAdmin(user.PlatformId)));
         _helpCommands = _commands.OpenScope();
         _helpCommands.Register("host", new Commands.HelpCommand(_commands));
         CommandTransport = new global::ValheimJS.Networking.CommandService(_network, _commands, Accounts, Permissions);
@@ -138,7 +160,7 @@ public class Plugin : BaseUnityPlugin
             }, networking: _network, commands: _commands, accounts: Accounts, permissions: Permissions,
             worldReady: () => GameEnvironment.WorldReady &&
                          (GameEnvironment.Dedicated || GameEnvironment.PlayerReady),
-            webClient: _web);
+            webClient: _web, inventory: _playerInventory);
         ValheimBridge.Emit = _host.Emit;
         ValheimBridge.WorldSnapshot = BuildWorldSnapshot;
     }
@@ -154,6 +176,8 @@ public class Plugin : BaseUnityPlugin
         _managementCommands = null;
         _helpCommands?.Dispose();
         _helpCommands = null;
+        _inspectCommands?.Dispose();
+        _inspectCommands = null;
         _commands?.Dispose();
         _commands = null;
         _accountSessions = null;
@@ -161,6 +185,13 @@ public class Plugin : BaseUnityPlugin
         Permissions = null;
         _world?.Dispose();
         _world = null;
+        _chat?.Dispose();
+        _chat = null;
+        _playerInventory?.Dispose();
+        _playerInventory = null;
+        _eventRelay?.Dispose();
+        _eventRelay = null;
+        RelayOrNull = null;
         _network?.Dispose();
         _network = null;
         _web?.Dispose();

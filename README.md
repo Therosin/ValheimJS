@@ -157,7 +157,13 @@ export default definePlugin(Greeter);
 | `onPlayerJoin` / `onPlayerLeave` | `{ uid, name }` | `ZNet.SendPlayerList` postfix + peer diff |
 | `onPlayerSpawned` / `onPlayerDespawned` | `{ uid, name }` | heartbeat poll over character ZDOs |
 | `onPlayerReady` / `onPlayerUnready` | `{ uid, name }` | server-only heartbeat poll over `WorldManager.PeerReady` |
+| `onPlayerDied` / `onPlayerRespawned` | `{ uid, name }` | server heartbeat poll over the character ZDO `dead` flag |
 | `onDamage` | `{ target, attacker, damage, targetHealth, targetMaxHealth, hitType, ... }` | `Character.Damage` postfix |
+| `onPlayerPickup` | `{ item, prefab, count }` | `Humanoid.Pickup` postfix, local player's client only |
+| `onItemAdded` | `{ item, prefab, count, quality, crafterId, crafterName }` | `Inventory.AddItem` (crafted/granted path) postfix, local player's client only |
+| `onContainerOpened` | `{ name, prefab, x, y, z }` | `InventoryGui.Show` postfix, local player's client only (NPC panels excluded) |
+| `onCharacterDied` | `{ zdoId, name, prefab, isPlayer, isBoss, x, y, z }` | `Character.OnDeath` postfix on the mob's ZDO owner, relayed to the authority — at most once per ZDOID within a 30 s window; deaths of vanilla-client-owned mobs are unreported (no observer) |
+| `onCharacterSpawned` | `{ name, prefab, isBoss, x, y, z }` | `Character.Awake` postfix, body-activation observation (fires again after body unload) |
 
 ## Bindings (`host.api`)
 
@@ -165,7 +171,7 @@ export default definePlugin(Greeter);
 |---|---|---|
 | `game` | `GameBindings` | side, world identity, live snapshot |
 | `world` | `WorldBindings` | ZDO counts, spawning, per-object data |
-| `players` | `PlayerBindings` | local player, lookups and the authority-owned online roster |
+| `players` | `PlayerBindings` | local player, lookups, the authority-owned online roster, and authority-only mutations (heal/teleport/status/drop) |
 | `npc` | `NpcBindings` | server-simulated NPCs: spawn, perception store, intents, memory, state, inventory, stats |
 | `ai` | `AiBindings` | YAML behaviour trees with JS actions/conditions and NPC senses |
 | `planning` | `PlanningBindings` | native plans, planner/utility hosts and behaviour-goal execution |
@@ -178,6 +184,9 @@ export default definePlugin(Greeter);
 | `AccountService` | `AccountBindings` | authoritative account queries and publisher-owned metadata |
 | `PermissionService` | `PermissionBindings` | authoritative role and permission queries |
 | `input` | `InputBindings` | keyboard bindings + phase callbacks (client) |
+| `chat` | `ChatBindings` | server-authoritative announcements into every player's chat window |
+| `console` | `ConsoleBindings` | vanilla terminal command execution (kick/ban/save/...) from live authority |
+| `inventory` | `InventoryBindings` | server-side read/grant/take of a player's inventory via their ValheimJS client |
 | `fs` | `FileSystemBindings` | sandboxed data files |
 | `assets` | `AssetBindings` | read-only files shipped in the plugin folder |
 | `db` | `DatabaseBindings` | per-plugin document collections |

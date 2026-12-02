@@ -1,9 +1,45 @@
 ---
 title: Networking, Commands & Accounts
-description: API reference for net/Rpc, sync/Sync, ChatCommands, AccountService, and PermissionService.
+description: API reference for net/Rpc, sync/Sync, chat, console, inventory, ChatCommands, AccountService, and PermissionService.
 ---
 
 # Networking, Commands & Accounts
+
+## `chat`
+
+```ts
+chat.announce(text: string): void
+```
+
+- Broadcasts a server announcement that appears in **every connected player's chat window** (sender line: `Server`), on dedicated servers and player hosts alike.
+- Requires **live world authority** (`game().isServer()`); other processes throw `chat.announce: this process does not have live world authority`.
+- Empty/whitespace text throws; longer text is truncated at **512 characters**.
+- Announcements are events, not commands — role/permission gates do not apply; the emitting plugin owns the content.
+
+## `console`
+
+```ts
+console.run(command: string): void
+```
+
+- Runs a vanilla terminal command (e.g. `kick`, `ban`, `save`, `help`) through this process's console, as if typed by the server operator.
+- Requires **live world authority**; the escape hatch for commands with no dedicated binding.
+- Vanilla command syntax is **not version-stable** — prefer dedicated bindings where one exists; `console.run` is the fallback, not the primary tool.
+
+## `inventory`
+
+Server-side operations on a player's inventory, applied by the player's own ValheimJS client over the `valheimjs:player` channel — see the [inventory contract](/runtime/contracts#3-player-inventory-contract-inventory).
+
+```ts
+inventory.read(id: string, done: (error: string | null, reply: string | null) => void): void
+inventory.grant(id: string, prefab: string, count: number, quality: number, done: (error: string | null, reply: string | null) => void): void
+inventory.take(id: string, prefab: string, count: number, quality: number, done: (error: string | null, reply: string | null) => void): void
+```
+
+- Replies are JSON: `read` → `{ ok, items: [{ prefab, count, quality, variant }] }`; `grant` → `{ ok, dropped, count }` (a full inventory drops the stack at the player's feet); `take` → `{ ok, count }` or `{ ok: false, reason: "missing", held }`.
+- `quality`: exact quality to take, `-1` for any.
+- **Requires ValheimJS on the player's client**; requests to vanilla-only clients time out (10 s default) — degrade to `players.dropItem` there.
+- Callbacks run on the game thread. Trust model: the client applies changes and acknowledges; a modified client can misreport, so keep authoritative ledgers server-side.
 
 ## `net`
 

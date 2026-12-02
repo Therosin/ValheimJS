@@ -41,11 +41,21 @@ public static class PlayerLookup
     /// <summary>
     /// Every player that currently has a character in the world, keyed by peer uid. The player
     /// component is null on a dedicated server (see <see cref="PlayerAccess"/>); the name is
-    /// always filled.
+    /// always filled. <c>IsDead</c> reads the character ZDO's <c>dead</c> flag, which every peer
+    /// sees — so death is observable from the authority, not only the owning client.
     /// </summary>
-    public static IEnumerable<(long Uid, string Name, Player? Player)> Spawned()
+    public static IEnumerable<(long Uid, string Name, Player? Player, bool IsDead)> Spawned()
     {
         var seen = new HashSet<long>();
+        var peers = ZNet.instance?.GetPeers() ?? new List<ZNetPeer>();
+        var known = new HashSet<long>();
+        foreach (var peer in peers)
+        {
+            if (peer != null && peer.m_uid != 0)
+            {
+                known.Add(peer.m_uid);
+            }
+        }
 
         foreach (var player in Player.GetAllPlayers() ?? new List<Player>())
         {
@@ -55,17 +65,25 @@ public static class PlayerLookup
             }
 
             var uid = player.GetPlayerID();
-            if (seen.Add(uid))
+            // Transient leftovers (a disconnecting character, the server's own uid-0 entry)
+            // must not look like a newly spawned player. On the authority, connected peers are
+            // the truth; on a client, GetPeers() only returns the server connection, so remote
+            // players would be wrongly dropped there and no membership filter is applied.
+            if (uid == 0 || (GameEnvironment.IsServer() &&
+                             player != global::Player.m_localPlayer && !known.Contains(uid)) ||
+                !seen.Add(uid))
             {
-                yield return (uid, player.GetPlayerName() ?? string.Empty, player);
+                continue;
             }
+
+            yield return (uid, player.GetPlayerName() ?? string.Empty, player, player.IsDead());
         }
 
         // A dedicated server never instantiates a Player component for remote clients; the
         // character ZDO is the authoritative "this player is in the world" signal there.
-        foreach (var peer in ZNet.instance?.GetPeers() ?? new List<ZNetPeer>())
+        foreach (var peer in peers)
         {
-            if (peer == null || peer.m_characterID.IsNone() || !seen.Add(peer.m_uid))
+            if (peer == null || peer.m_uid == 0 || peer.m_characterID.IsNone() || !seen.Add(peer.m_uid))
             {
                 continue;
             }
@@ -74,13 +92,14 @@ public static class PlayerLookup
             var player = go != null ? go.GetComponent<Player>() : null;
             if (player != null)
             {
-                yield return (peer.m_uid, player.GetPlayerName() ?? peer.m_playerName ?? string.Empty, player);
+                yield return (peer.m_uid, player.GetPlayerName() ?? peer.m_playerName ?? string.Empty, player, player.IsDead());
                 continue;
             }
 
-            if (ZDOMan.instance?.GetZDO(peer.m_characterID) != null)
+            var zdo = ZDOMan.instance?.GetZDO(peer.m_characterID);
+            if (zdo != null)
             {
-                yield return (peer.m_uid, peer.m_playerName ?? string.Empty, null);
+                yield return (peer.m_uid, peer.m_playerName ?? string.Empty, null, zdo.GetBool(ZDOVars.s_dead));
             }
         }
     }

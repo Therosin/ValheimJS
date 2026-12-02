@@ -17,6 +17,7 @@ public sealed class JsBindingContext : IDisposable
     private readonly Queue<Action> _posted = new();
     private readonly object _gate = new();
     private readonly Network? _networking;
+    private readonly Networking.PlayerInventoryService? _inventory;
     private readonly Core.ChatCommands? _commands;
     private readonly Services.AccountService? _accounts;
     private readonly Services.PermissionService? _permissions;
@@ -43,7 +44,8 @@ public sealed class JsBindingContext : IDisposable
         Services.PermissionService? permissions = null,
         Func<bool>? worldReady = null,
         Func<string>? webAllowlist = null,
-        Core.WebClient? webClient = null)
+        Core.WebClient? webClient = null,
+        Networking.PlayerInventoryService? inventory = null)
     {
         if (!Enum.IsDefined(typeof(ProcessSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
         ProcessSide = side;
@@ -61,6 +63,7 @@ public sealed class JsBindingContext : IDisposable
         _worldReady = worldReady;
         _webAllowlist = webAllowlist ?? (() => "");
         _web = webClient;
+        _inventory = inventory;
     }
 
     /// <summary><c>server</c> on a dedicated process, <c>client</c> otherwise.</summary>
@@ -71,6 +74,9 @@ public sealed class JsBindingContext : IDisposable
     public bool Dedicated => ProcessSide == ProcessSide.Server;
     /// <summary>Process-owned services; engine disposal releases consumer scopes, not the service.</summary>
     public Network Networking => _networking ?? throw new InvalidOperationException("Networking service was not supplied by the host.");
+
+    /// <summary>Optional player inventory transport; present on every live process.</summary>
+    public Networking.PlayerInventoryService? Inventory => _inventory;
     public Core.ChatCommands ChatCommands => _commands ?? throw new InvalidOperationException("Command registry was not supplied by the host.");
     public Services.AccountService Accounts => _accounts ?? throw new InvalidOperationException("AccountService was not supplied by the host.");
     public Services.PermissionService Permissions => _permissions ?? throw new InvalidOperationException("PermissionService was not supplied by the host.");

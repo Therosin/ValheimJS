@@ -159,6 +159,23 @@ public sealed class JsBindingInstaller : IDisposable
                 for (var index = 0; index < parameters.Count; index++)
                 {
                     var parameter = parameters[index];
+                    if (index >= arguments.Length || arguments[index].IsUndefined())
+                    {
+                        // Omitted arguments fall back to the C# default value when the binding
+                        // declares one; callers may also pass undefined explicitly.
+                        if (parameter.Optional)
+                        {
+                            values[offset + index] = Type.Missing;
+                            continue;
+                        }
+
+                        if (index >= arguments.Length)
+                        {
+                            throw new ArgumentException(
+                                $"{name}: '{parameter.Name}' is required.");
+                        }
+                    }
+
                     var argument = index < arguments.Length ? arguments[index] : JsValue.Undefined;
                     values[offset + index] = ConvertArgument(engine, argument, parameter, name);
                 }

@@ -51,6 +51,71 @@ public static class ValheimBridge
         Emit?.Invoke("onPlayerLeave", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
     }
 
+    public static void RaisePlayerDied(long uid, string name)
+    {
+        Emit?.Invoke("onPlayerDied", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
+    }
+
+    public static void RaisePlayerRespawned(long uid, string name)
+    {
+        Emit?.Invoke("onPlayerRespawned", $"{{\"uid\":{uid},\"name\":{Quote(name)}}}");
+    }
+
+    public static void RaisePlayerPickup(string item, string? prefab, int count)
+    {
+        Emit?.Invoke("onPlayerPickup",
+            $"{{\"item\":{Quote(item)},\"prefab\":{(prefab == null ? "null" : Quote(prefab))},\"count\":{count}}}");
+    }
+
+    public static void RaiseContainerOpened(string name, string prefab, double x, double y, double z)
+    {
+        Emit?.Invoke("onContainerOpened",
+            $"{{\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)},\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+    }
+
+    /// <summary>
+    /// Publishes a vanilla creature death through the event relay: the authority emits it to
+    /// plugins (dedup by ZDOID), a client relays it to the authority. Exactly one process owns
+    /// the occurrence, so exactly one path runs.
+    /// </summary>
+    public static void RaiseCharacterDied(
+        string zdoId, string name, string prefab, bool isPlayer, bool isBoss, double x, double y, double z)
+    {
+        var json =
+            $"{{\"zdoId\":{Quote(zdoId)},\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"isPlayer\":{(isPlayer ? "true" : "false")}," +
+            $"\"isBoss\":{(isBoss ? "true" : "false")}," +
+            $"\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}";
+        var relay = Plugin.RelayOrNull;
+        if (relay != null)
+        {
+            relay.Publish("onCharacterDied", zdoId, json);
+        }
+        else
+        {
+            Emit?.Invoke("onCharacterDied", json);
+        }
+    }
+
+    public static void RaiseCharacterSpawned(string name, string prefab, bool isBoss, double x, double y, double z)
+    {
+        Emit?.Invoke("onCharacterSpawned",
+            $"{{\"name\":{Quote(name)},\"prefab\":{Quote(prefab)},\"isBoss\":{(isBoss ? "true" : "false")}," +
+            $"\"x\":{x.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"y\":{y.ToString(System.Globalization.CultureInfo.InvariantCulture)}," +
+            $"\"z\":{z.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}");
+    }
+
+    public static void RaiseItemAdded(
+        string item, string? prefab, int count, int quality, long crafterId, string crafterName)
+    {
+        Emit?.Invoke("onItemAdded",
+            $"{{\"item\":{Quote(item)},\"prefab\":{(prefab == null ? "null" : Quote(prefab))},\"count\":{count}," +
+            $"\"quality\":{quality},\"crafterId\":{crafterId},\"crafterName\":{Quote(crafterName ?? string.Empty)}}}");
+    }
+
     public static void RaiseDamage(
         string target,
         bool targetIsPlayer,

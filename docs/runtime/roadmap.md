@@ -21,9 +21,14 @@ This is a planning document. The [API Reference](/api/), generated SDK declarati
 | NPC / AI | Server-simulated NPCs with perception store, memory, inventories/stats, native plans, planner/utility hosts, and YAML behaviour goals |
 | UI | Client-only declarative YAML panels; humanoid NPCs open the vanilla `InventoryGui` container grid |
 | Input | Client keyboard bindings and callbacks (no mouse API yet) |
-| Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation |
+| Events | Coarse heartbeat, routed chat, peer/character changes, read-only damage observation, local player pickups/grants, container opens, vanilla mob/boss deaths (`onCharacterDied`) |
+| Chat output | `chat.announce` — server-authoritative announcements into every peer's chat window |
+| Console | `console.run` — vanilla terminal commands (kick, ban, save, ...) from live authority |
 
-These do not yet expose player-owned inventory/stats, teleports, item grants, or custom Unity asset registration. NPC inventory access and the vanilla NPC container UI are separate from player inventory. `ChatService` remains dormant; command replies use `CommandService`.
+Player stats writes remain unavailable. Player inventory reads, grants and takes are live:
+`inventory.read/grant/take` are applied by the player's ValheimJS client (see
+[Contracts](/runtime/contracts)); `players.dropItem` instantiates on the authority for
+vanilla-client compatibility.
 
 ## Binding gaps for NPCs & containers
 
@@ -49,9 +54,9 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 
 - [ ] `world.object(id)` — resolve a ZDO id to position, prefab, and owner (inverse of `idOf`)
 - [ ] Authority-gated `world.setData(id, key, value)` / `world.removeData(id, key)` for non-spawned ZDOs
-- [ ] Container mutation: ownership claim, add/remove/move, slot limits for arbitrary world containers
+- [ ] Container depth: moving stacks between arbitrary world containers and slot-limit enforcement (`add`/`remove` on an authority-owned container already work)
 - [ ] Character stats/mutations: owned health/stamina/eitr writes through the owner-op primitive
-- [ ] Inventory handles: player inventory query/grant/remove behind the same async contract
+- [x] Inventory handles: player inventory query/grant/remove — shipped as `inventory.read/grant/take` (client-applied, acknowledged)
 - [ ] Character ZDO ownership and authority helpers for plugin-driven entities
 - [ ] NPC dormancy records
 - [ ] Entity state: declared fields mapped to ZDO keys vs coalesced sync, with join snapshots
@@ -60,12 +65,10 @@ The world surface is intentionally read-mostly; tracked gaps prevent plugins fro
 
 | Candidate | Why it matters | Source / integration question |
 |---|---|---|
-| Player stats & movement | Rewards, moderation, world rules | Verify authoritative paths and object ownership before exposing health, stamina, or teleportation |
-| Player inventory snapshots & mutations | Shops, quests, crafting | NPC inventory and vanilla NPC container UI exist; player inventory remains client-owned and needs an authority/mirror design |
-| Item queries & grants | Rewards and shops | Wrap existing `ObjectDB` prefabs; distinguish item data from creating new assets |
+| Player inventory handles | Shops, quests, real grants | `inventory.read/grant/take` cover the basics (client-applied, acknowledged). Missing: stack/move/slot-limit operations and richer item matching beyond prefab name |
+| Player stamina/skill writes | World rules, progression | Stamina is client-local (`Player.UpdateStamina` writes the owner ZDO); no authority relay exists in vanilla |
 | Build / interaction / crafting hooks | Regions, automation, quests | Choose funnels on the deciding process rather than non-authoritative client UI hooks |
 | Opt-in damage cancellation | PvP rules and safe areas | Current `onDamage` observes post-call; vetoing requires a different interception contract |
-| General chat output | Announcements outside commands | Define presentation and sender/authority policy before reactivating or replacing dormant `ChatService` |
 
 See [NPCs & AI](/npc/) for the end-to-end NPC implementation.
 
@@ -85,6 +88,38 @@ A future JS user-management API would need its own capability model; today, prof
 - Optional scheduling and localization helpers driven by real plugin needs.
 
 A dedicated server cannot render client UI. Existing networked prefabs replicate through ZDOs; new models and textures require an asset pipeline. Binary sync is an explicit codec/transport path — not automatic replication, an automatic player-inventory mirror, or an unreliable priority channel.
+
+## Capability gaps against popular mods
+
+Could a plugin author rebuild the popular logic-heavy Thunderstore mods with ValheimJS's current
+JS/TS surface? Verdicts against the most-downloaded list, from the plugin side:
+
+| Mod class | Verdict | Why |
+|---|---|---|
+| Server admin command packs (Server devcommands) | ✅ buildable | Native command registry, roles/permissions, `!manage:*`; `console.run` covers vanilla commands |
+| Server utilities (MOTD, welcome, playtime, Discord hooks) | ✅ buildable | Join/leave/spawned events, `chat.announce`, `web`, `db`, accounts |
+| Quick Stack Store Sort (container/player inventory logic) | ⚠️ half | Player inventory logic works (`inventory.*`); missing: moving stacks between arbitrary world containers and slot-limit enforcement |
+| Marketplace-style economy | ✅ buildable | Ledger (`db`), shop UI (YAML panels), delivery via `inventory.grant` (real inventory; vanilla-only clients fall back to `players.dropItem`, a floor drop the player must pick up) and debit via `inventory.take` |
+| Quest mods (talk/kill/collect) | ✅ buildable | NPC talk-quests (NPC system + YAML UI); kill-quests via `onCharacterDied`; item-collection quests via `inventory.read/take` |
+| CLLC-style creature scaling | ❌ | No vanilla-spawn interception, no creature-stat or drop-rate writes from JS |
+| EpicLoot | ❌ | Premise is custom content registration (prefabs/ItemData/loot tables), which does not exist |
+| PlantEverything | ⚠️ crude | Vanilla-prefab spawning approximates planting; cultivator integration and new flora need prefab/piece registration |
+| Monstrum-style bosses | ⚠️ VJS-native yes | New models ❌, but multi-phase NPC bosses over vanilla bodies (YAML trees, utility planning, damage events, `draw`) are this framework's strength |
+| Valheim Plus-style rebalance | ❌ | No vanilla-behavior mutation, no veto, no stat/drop/cost writes |
+
+Three primitives decide most of the ❌/⚠️ rows, in leverage order:
+
+1. ~~**Player inventory read/mutate**~~ — **done**: `inventory.read/grant/take` (client-applied,
+   acknowledged); remaining depth: stack/move/slot-limit operations and item matching beyond
+   prefab name.
+2. **Vanilla world-event observation** — loot-drop rolls. Mob spawn observation exists as
+   `onCharacterSpawned` (body activation, which repeats after body unload/reload) and death via
+   `onCharacterDied`. Observation only; veto stays a separate contract.
+3. **Custom content registration** — items/recipes/prefabs/pieces. Deferred until the platform
+   primitives above are proven.
+
+Also missing and cheap: moderation primitives (kick/ban are available only through `console.run`
+text commands) and mouse input for client UI.
 
 ## Verification required for new APIs
 

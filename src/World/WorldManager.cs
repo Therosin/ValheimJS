@@ -23,7 +23,7 @@ internal sealed class WorldManager : IDisposable
     private readonly NetworkChannel _channel;
     private readonly ZdoOwnership _zdoOwnership;
     private readonly Dictionary<string, WorldObject> _objects = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, WorldKind> _kinds = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Plugin, string Name), WorldKind> _kinds = new();
     private readonly Dictionary<string, WorldObject> _subscribed = new(StringComparer.Ordinal);
     private readonly Dictionary<long, HashSet<string>> _peerSets = new();
     private readonly Dictionary<long, float> _peerReady = new();
@@ -84,13 +84,13 @@ internal sealed class WorldManager : IDisposable
             throw new ArgumentException($"world kind '{kind.Name}': plugin is required");
         }
 
-        if (_kinds.TryGetValue(kind.Name, out var existing))
+        if (_kinds.TryGetValue((kind.Plugin, kind.Name), out var existing))
         {
             throw new ArgumentException(
-                $"world kind '{kind.Name}' is already registered by '{existing.Plugin}'");
+                $"world kind '{kind.Name}' is already registered by plugin '{kind.Plugin}'");
         }
 
-        _kinds[kind.Name] = kind;
+        _kinds[(kind.Plugin, kind.Name)] = kind;
         try
         {
             kind.Prepare?.Invoke();
@@ -103,10 +103,9 @@ internal sealed class WorldManager : IDisposable
 
     internal void UnregisterKind(string plugin, string kind)
     {
-        if (_kinds.TryGetValue(kind, out var info) &&
-            string.Equals(info.Plugin, plugin, StringComparison.Ordinal))
+        if (_kinds.ContainsKey((plugin, kind)))
         {
-            _kinds.Remove(kind);
+            _kinds.Remove((plugin, kind));
         }
     }
 
@@ -145,8 +144,7 @@ internal sealed class WorldManager : IDisposable
             return null;
         }
 
-        if (!_kinds.TryGetValue(kind, out var kindInfo) ||
-            !string.Equals(kindInfo.Plugin, plugin, StringComparison.Ordinal))
+        if (!_kinds.TryGetValue((plugin, kind), out var kindInfo))
         {
             Plugin.Logger.LogWarning($"world spawn refused: unknown kind '{kind}' for plugin '{plugin}'");
             return null;
@@ -1159,8 +1157,7 @@ internal sealed class WorldManager : IDisposable
         var plugin = zdo.GetString(WorldKeys.Plugin, "");
         var kind = zdo.GetString(WorldKeys.Kind, "");
         if (plugin.Length == 0 || kind.Length == 0 ||
-            !_kinds.TryGetValue(kind, out var info) ||
-            !string.Equals(info.Plugin, plugin, StringComparison.Ordinal))
+            !_kinds.TryGetValue((plugin, kind), out var info))
         {
             return false;
         }
@@ -1199,6 +1196,7 @@ internal sealed class WorldManager : IDisposable
             foreach (var zdo in found)
             {
                 if (!string.Equals(zdo.GetString(WorldKeys.Sim, ""), "server", StringComparison.Ordinal) ||
+                    !string.Equals(zdo.GetString(WorldKeys.Plugin, ""), kind.Plugin, StringComparison.Ordinal) ||
                     !string.Equals(zdo.GetString(WorldKeys.Kind, ""), kind.Name, StringComparison.Ordinal))
                 {
                     continue;

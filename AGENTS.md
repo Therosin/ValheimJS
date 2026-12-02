@@ -41,9 +41,10 @@ optional imported libraries · `docs/` VitePress docsite (`guide/`, `npc/`, `api
 
 - **MUST** check `.local/mods/` (decompiled mods) and the game assembly before adding a binding, hook or gameplay behavior; decompile a missing reference with `ilspycmd -p -o .local/mods/<mod> <dll>` from `BEPINEX_PLUGINS`. Cite the mod file/type relied on. `.local/` is gitignored.
 - Networking ownership: `src/Core/Networking.cs` owns the channel/event service and consumer
-scopes over `Utils.RpcBus`; `src/Core/NetworkSync.cs` owns binary sync and delta/codec logic.
+scopes over `src/Networking/RpcBus`; `src/Core/NetworkSync.cs` owns binary sync and delta/codec logic.
 `src/Networking` contains networked services (such as `CommandService`) and the transport adapter.
-`ChatService` is deliberately dormant; keep its code without constructing it at startup.
+`ChatService` is active on every process: it displays `chat.announce` announcements (the former
+"dormant" rule was revised when announcements shipped); it is not command transport.
 The native command registry belongs in `Core/ChatCommands`; JS `ChatCommands` is an adapter.
 `Services/AccountService` owns identity/profile records and small publisher-owned shared metadata;
 `Services/PermissionService` separately owns roles, grants and denials. Both reuse DocumentDatabase

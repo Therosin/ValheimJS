@@ -13,7 +13,8 @@ description: ValheimJS JS API v1 namespace directory, process availability, host
 |---|---|---|
 | `game` | Process side, world identity, live snapshot | [Game, World & Players](/api/world-and-players#game) |
 | `world` | Object counts, spawning, per-object data, proximity scans, containers | [Game, World & Players](/api/world-and-players#world) |
-| `players` | Local player, lookups, authority-owned online roster | [Game, World & Players](/api/world-and-players#players) |
+| `players` | Local player, lookups, authority-owned online roster, authority mutations (heal/teleport/status/drop) | [Game, World & Players](/api/world-and-players#players) |
+| `inventory` | Server-side read/grant/take of a player's inventory via their ValheimJS client | [Networking, Commands & Accounts](/api/networking-and-commands#inventory) |
 | `draw` | World-space debug/gameplay primitives | [Game, World & Players](/api/world-and-players#draw) |
 | `npc` | Scripted NPCs, perception store, intents, memory, crafting, inventory | [NPCs, AI & Signals](/api/npc-and-ai#npc) |
 | `ai` | YAML behaviour trees for scripted AI | [NPCs, AI & Signals](/api/npc-and-ai#ai) |
@@ -21,6 +22,8 @@ description: ValheimJS JS API v1 namespace directory, process availability, host
 | `planning` | Native plans, `Planner`, `UtilityAI`, capabilities | [NPCs, AI & Signals](/api/npc-and-ai#planning) |
 | `signals` | Host-sampled observed conditions and edge events | [NPCs, AI & Signals](/api/npc-and-ai#signals) |
 | `net` / `Rpc` | Routed RPC channels and request/reply | [Networking, Commands & Accounts](/api/networking-and-commands#net) |
+| `chat` | Server-authoritative announcements into every player's chat window | [Networking, Commands & Accounts](/api/networking-and-commands#chat) |
+| `console` | Vanilla terminal command execution (kick/ban/save/...) from live authority | [Networking, Commands & Accounts](/api/networking-and-commands#console) |
 | `sync` / `Sync` | Explicit transient binary frames | [Networking, Commands & Accounts](/api/networking-and-commands#sync) |
 | `ChatCommands` | Private `!` command registry and contextual help | [Networking, Commands & Accounts](/api/networking-and-commands#chatcommands) |
 | `AccountService` | Account queries and publisher-owned shared metadata | [Networking, Commands & Accounts](/api/networking-and-commands#accountservice-and-permissionservice) |
@@ -70,11 +73,12 @@ Use [Accounts & Permissions](/guide/accounts) to map verified platform identitie
 
 Do not attempt to work around these missing areas:
 
-- Player-owned stats/inventory mutations and teleportation APIs (NPC inventory access is separate)
+- Player stamina/skills writes and direct stat mutation (health/status/teleport/drops exist via the authority relays; stamina has no vanilla authority path)
 - JS profile/policy editing (use native `!manage:*` commands)
-- Item catalogue queries and item grants
-- General chat output outside private command replies
-- Intercepting or cancelling damage
+- Intercepting or cancelling damage (or any vanilla-behavior veto)
 - Creating new prefabs, items, or Unity assets from script
+- Moving stacks between arbitrary world containers and enforcing slot limits from JS (authority-owned container `add`/`remove` already work)
 
-See the [API Roadmap](/runtime/roadmap) for how new bindings are designed and verified.
+See the [API Roadmap](/runtime/roadmap) for how new bindings are designed and verified, and
+[Contracts](/runtime/contracts) for the authority, networking and inventory agreements behind
+the mutations that do exist.

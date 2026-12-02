@@ -8,14 +8,19 @@
  */
 
 import type { PluginContext } from "./runtime";
-import type { ChatPayload, DamagePayload, PlayerPayload, ServerTickPayload } from "./hooks";
+import type { CharacterDiedPayload, CharacterSpawnedPayload, ChatPayload, ContainerOpenedPayload, DamagePayload, ItemAddedPayload, PlayerPayload, PlayerPickupPayload, ServerTickPayload } from "./hooks";
 
 export type { Api, ValheimBaseNPC, ValheimPlayer } from "./api/generated";
 export type { GameSnapshot, KeyState, RpcMeta, ServerTickSnapshot } from "./api/types";
 export type {
+    CharacterDiedPayload,
+    CharacterSpawnedPayload,
     ChatPayload,
+    ContainerOpenedPayload,
     DamagePayload,
+    ItemAddedPayload,
     PlayerPayload,
+    PlayerPickupPayload,
     ServerTickPayload
 } from "./hooks";
 export type { Collection, Db as Database, Doc } from "./database";
@@ -154,7 +159,14 @@ export interface PluginHooks {
     onPlayerDespawned?(ctx: PluginContext, payload: PlayerPayload): void;
     onPlayerReady?(ctx: PluginContext, payload: PlayerPayload): void;
     onPlayerUnready?(ctx: PluginContext, payload: PlayerPayload): void;
+    onPlayerDied?(ctx: PluginContext, payload: PlayerPayload): void;
+    onPlayerRespawned?(ctx: PluginContext, payload: PlayerPayload): void;
     onDamage?(ctx: PluginContext, payload: DamagePayload): void;
+    onPlayerPickup?(ctx: PluginContext, payload: PlayerPickupPayload): void;
+    onItemAdded?(ctx: PluginContext, payload: ItemAddedPayload): void;
+    onContainerOpened?(ctx: PluginContext, payload: ContainerOpenedPayload): void;
+    onCharacterDied?(ctx: PluginContext, payload: CharacterDiedPayload): void;
+    onCharacterSpawned?(ctx: PluginContext, payload: CharacterSpawnedPayload): void;
 }
 
 /**

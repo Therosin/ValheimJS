@@ -113,6 +113,6 @@ channel.Emit(peerId, "notice", "hello");
 
 - `OnJson`, `HandleJson`, `EmitJson`, and `RequestJson` accept JSON text for binding adapters.
 - `Networking/CommandService.cs` receives private `!` command submissions on `valheimjs:commands`, resolves callers from the actual connected peer, and replies only to that caller.
-- `Networking/ChatService.cs` is dormant and never constructed at startup (its retained code only renders server announcements on `valheimjs:chat/message`).
+- `Networking/ChatService.cs` is active on every process: it displays `chat.announce` announcements as a `Server` shout-style line on `valheimjs:chat`. It is not command transport (that is `CommandService`). See [Contracts](/runtime/contracts) for the trust model.
 
 See [C# RPC Bus](/runtime/rpc-bus) for low-level `RpcBus` transport details.

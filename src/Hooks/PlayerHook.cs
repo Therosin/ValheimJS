@@ -21,6 +21,7 @@ internal static class PlayerWatcher
     private static readonly Dictionary<long, string> Known = new();
     private static readonly Dictionary<long, string> Spawned = new();
     private static readonly Dictionary<long, string> Ready = new();
+    private static readonly Dictionary<long, string> Dead = new();
 
     internal static void Poll()
     {
@@ -98,9 +99,14 @@ internal static class PlayerWatcher
     internal static void PollSpawned()
     {
         var current = new Dictionary<long, string>();
-        foreach (var (uid, name, _) in PlayerLookup.Spawned())
+        var dead = new HashSet<long>();
+        foreach (var (uid, name, _, isDead) in PlayerLookup.Spawned())
         {
             current[uid] = name;
+            if (isDead)
+            {
+                dead.Add(uid);
+            }
         }
 
         foreach (var (uid, name) in current)
@@ -119,10 +125,28 @@ internal static class PlayerWatcher
             }
         }
 
+        foreach (var (uid, name) in current)
+        {
+            if (dead.Contains(uid) && !Dead.ContainsKey(uid))
+            {
+                ValheimBridge.RaisePlayerDied(uid, name);
+            }
+            else if (!dead.Contains(uid) && Dead.Remove(uid))
+            {
+                ValheimBridge.RaisePlayerRespawned(uid, name);
+            }
+        }
+
         Spawned.Clear();
         foreach (var (uid, name) in current)
         {
             Spawned[uid] = name;
+        }
+
+        Dead.Clear();
+        foreach (var uid in dead)
+        {
+            Dead[uid] = current[uid];
         }
     }
 
@@ -131,6 +155,7 @@ internal static class PlayerWatcher
         Known.Clear();
         Spawned.Clear();
         Ready.Clear();
+        Dead.Clear();
     }
 
     internal static IReadOnlyList<(long Uid, string Name)> Snapshot() =>

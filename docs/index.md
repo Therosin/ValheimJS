@@ -38,6 +38,10 @@ features:
     details: Register `!` commands with async validation, contextual `!help`, role/permission gates, and private replies.
     link: /guide/chat-commands
     linkText: Register commands
+  - title: Authority-Side Player Mutations
+    details: Heal, teleport, apply status effects, and drop items — server-authoritative relays of vanilla owner-executed RPCs. Reading and granting inventory needs ValheimJS on the player's client; drop-based grants work for vanilla clients too.
+    link: /runtime/contracts
+    linkText: Read the contracts
   - title: Networking & Binary Sync
     details: Multiplex JSON RPC channels and request/reply calls over Valheim's routed RPC, or emit compact binary frames.
     link: /guide/networking

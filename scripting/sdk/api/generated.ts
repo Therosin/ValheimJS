@@ -6,6 +6,24 @@
 import type { Account, ActionResult, AiTickResult, ChatCommandDefinition, CraftCheck, CraftRecipe, CraftResult, GameSnapshot, InventoryItem, KeyState, NpcAction, NpcAffordances, NpcEquipment, NpcInteractionResult, NpcSensed, NpcStats, NpcView, PeerInfo, PlanTickResult, SyncEntity, WorldCharacter, WorldContainer } from "./types";
 
 /**
+ * A connected or local player.
+ */
+export declare class ValheimPlayer {
+    private constructor();
+    readonly uid: string;
+    readonly platformId: string | null;
+    readonly name: string;
+    readonly isLocal: boolean;
+    readonly ready: boolean;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly health: number;
+    readonly maxHealth: number;
+    readonly isAlive: boolean;
+}
+
+/**
  * A ZDO-backed scripted NPC.
  */
 export declare class ValheimBaseNPC {
@@ -34,24 +52,6 @@ export declare class ValheimBaseNPC {
     setState(key: string, value: string): boolean;
     removeState(key: string): boolean;
     stateKeys(): string[];
-}
-
-/**
- * A connected or local player.
- */
-export declare class ValheimPlayer {
-    private constructor();
-    readonly uid: string;
-    readonly platformId: string | null;
-    readonly name: string;
-    readonly isLocal: boolean;
-    readonly ready: boolean;
-    readonly x: number;
-    readonly y: number;
-    readonly z: number;
-    readonly health: number;
-    readonly maxHealth: number;
-    readonly isAlive: boolean;
 }
 
 /**
@@ -537,9 +537,21 @@ export interface WorldApi {
  */
 export interface PlayersApi {
     /**
+     * Applies a status effect by its prefab name (e.g. 'Rested'). Fire-and-forget; authority only.
+     */
+    applyStatus(id: string, statusName: string): void;
+    /**
+     * Drops an item stack at a player's position (vanilla clients pick it up). Authority only.
+     */
+    dropItem(id: string, prefabName: string, count: number, quality?: number): string | null;
+    /**
      * One connected player by routed uid or platform id, or null.
      */
     get(id: string): ValheimPlayer | null;
+    /**
+     * Heals a player by relaying the vanilla owner-executed heal RPC. Fire-and-forget; authority only.
+     */
+    heal(id: string, amount: number): void;
     /**
      * This process's local player, or null on a dedicated server.
      * @availability client only
@@ -554,6 +566,10 @@ export interface PlayersApi {
      * True once the player's client reports its world is actually playable.
      */
     ready(id: string): boolean;
+    /**
+     * Teleports a player through the vanilla teleport RPC. Fire-and-forget; authority only.
+     */
+    teleport(id: string, x: number, y: number, z: number): void;
 }
 
 /**
@@ -814,6 +830,24 @@ export interface InputApi {
 }
 
 /**
+ * Server-side reads and mutations of a player's inventory via their ValheimJS client.
+ */
+export interface InventoryApi {
+    /**
+     * Adds an item stack to a player's inventory (full inventory drops it at their feet); callback(error, replyJson).
+     */
+    grant(id: string, prefab: string, count: number, quality: number, done: (...args: unknown[]) => unknown): void;
+    /**
+     * Requests a player's inventory snapshot; callback(error, replyJson) runs on the game thread.
+     */
+    read(id: string, done: (...args: unknown[]) => unknown): void;
+    /**
+     * Removes up to a count of an item prefab from a player's inventory; quality -1 matches any. Replies {ok:false, reason:'missing'} when short; callback(error, replyJson).
+     */
+    take(id: string, prefab: string, count: number, quality: number, done: (...args: unknown[]) => unknown): void;
+}
+
+/**
  * Native plan execution and goal scheduling mechanics.
  */
 export interface PlanningApi {
@@ -1056,6 +1090,16 @@ export interface PermissionServiceApi {
 }
 
 /**
+ * Server chat announcements shown in every connected player's chat window.
+ */
+export interface ChatApi {
+    /**
+     * Shows an announcement in every connected player's chat; requires live world authority.
+     */
+    announce(text: string): void;
+}
+
+/**
  * Explicit compact binary streams for transient non-ZDO state.
  */
 export interface SyncApi {
@@ -1117,6 +1161,16 @@ export interface ChatCommandsApi {
     unregisterCommand(id: number): void;
 }
 
+/**
+ * Vanilla terminal command execution from the world authority.
+ */
+export interface ConsoleApi {
+    /**
+     * Runs a vanilla terminal command (e.g. 'kick', 'ban', 'save'); requires live world authority.
+     */
+    run(command: string): void;
+}
+
 /** Everything the C# binding classes install under `ctx.host.api`. */
 export interface Api {
     game: GameApi;
@@ -1134,12 +1188,15 @@ export interface Api {
     ai: AiApi;
     /** Availability: client only. */
     input: InputApi;
+    inventory: InventoryApi;
     planning: PlanningApi;
     AccountService: AccountServiceApi;
     net: NetApi;
     /** Availability: client only. */
     ui: UiApi;
     PermissionService: PermissionServiceApi;
+    chat: ChatApi;
     sync: SyncApi;
     ChatCommands: ChatCommandsApi;
+    console: ConsoleApi;
 }
